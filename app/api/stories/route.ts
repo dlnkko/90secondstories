@@ -4,7 +4,7 @@ import { isInternal } from "@/lib/internal";
 import { createStory, planStory, StoryInputError } from "@/lib/stories";
 
 export const runtime = "nodejs";
-export const maxDuration = 800;
+export const maxDuration = 300;
 
 // Writing the scenes and drawing the characters costs money, so this stays internal
 // until the funnel exists with its own limits.
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
         })),
       ),
     });
-    after(() => planStory(project));
+    after(() => planStory(project.id));
     return NextResponse.json({ id: project.id });
   } catch (error) {
     if (error instanceof StoryInputError) return NextResponse.json({ error: error.message }, { status: 422 });

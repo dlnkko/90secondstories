@@ -15,16 +15,17 @@ async function send(to: string, subject: string, text: string, html: string, key
 }
 
 export async function sendStoryReady(to: string, storyId: string) {
-  const link = `${CANONICAL_ORIGIN}/story/${storyId}`;
+  const film = `${CANONICAL_ORIGIN}/api/stories/${storyId}/download`;
   await send(
     to,
-    "Your story is ready to watch",
-    `Your 90-second film is ready.\n\nWatch and download it here:\n${link}\n\nThis link is private. Share it only with the people you want to see it.`,
+    "Your film is ready",
+    `Your 90-second film is ready.\n\nWatch it:\n${film}\n\nDownload it:\n${film}?save=1\n\nThese links are private. Share them only with the people you want to see it.`,
     `<div style="font-family:Georgia,serif;max-width:480px;margin:0 auto;padding:32px 16px;color:#241c15">
-<h1 style="font-size:26px;font-weight:normal">Your story is ready.</h1>
+<h1 style="font-size:26px;font-weight:normal">Your film is ready.</h1>
 <p style="font-size:16px;line-height:1.6">Your 90-second film is finished. Watch it, download it, and share it with the people who were there.</p>
-<p style="margin:28px 0"><a href="${link}" style="background:#241c15;color:#fff;padding:14px 24px;text-decoration:none;border-radius:6px">Watch my story</a></p>
-<p style="font-size:13px;color:#75695d">This link is private. Share it only with the people you want to see it.</p></div>`,
+<p style="margin:28px 0"><a href="${film}" style="background:#241c15;color:#fff;padding:14px 24px;text-decoration:none;border-radius:6px">Watch my film</a></p>
+<p style="font-size:16px"><a href="${film}?save=1" style="color:#241c15">Download it</a></p>
+<p style="font-size:13px;color:#75695d">These links are private. Share them only with the people you want to see it.</p></div>`,
     `story-ready/${storyId}/${to}`,
   );
 }

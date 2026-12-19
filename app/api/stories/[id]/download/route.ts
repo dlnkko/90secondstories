@@ -8,7 +8,7 @@ import { projectDeliveredSrc } from "@/lib/video-jobs";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-// Plays the film inside the page, or saves it with ?save=1. The storage link itself is never shown.
+// The links in the email open here. The film plays in the browser, or saves with ?save=1. The storage link itself is never shown.
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const [project, order] = isStoryId(id) ? await Promise.all([getProject(id), getOrder(id)]) : [null, null];

@@ -5,7 +5,7 @@ import { advanceOrder } from "@/lib/stories";
 import { paidStory, readWhopEvent } from "@/lib/whop";
 
 export const runtime = "nodejs";
-export const maxDuration = 800;
+export const maxDuration = 300;
 
 export async function POST(request: Request) {
   const payload = await request.text();

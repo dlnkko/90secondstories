@@ -379,6 +379,9 @@ export type Project = {
   keepGenerating?: boolean;
   platesTried?: boolean;
   narratorVoice?: NarratorVoice;
+  // What is left before the preview: the screenplay, its reading, the scenes, the characters. Unset when done.
+  planStage?: "script" | "reading" | "scenes" | "cast";
+  planAttempts?: number;
   pendingTask?: PendingTask;
   taskError?: string;
   produceError?: string;

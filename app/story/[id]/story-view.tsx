@@ -9,7 +9,8 @@ const button = "rounded-md bg-[#241c15] px-6 py-4 text-lg text-white disabled:op
 
 export function StoryView({ initial }: { initial: Story }) {
   const [story, setStory] = useState<Story>(initial);
-  const waiting = story.status !== "ready" && story.status !== "preview_failed";
+  const sent = story.status === "ready" && story.emailSaved;
+  const waiting = !sent && story.status !== "preview_failed";
 
   useEffect(() => {
     if (!waiting) return;
@@ -25,11 +26,11 @@ export function StoryView({ initial }: { initial: Story }) {
       {story.status === "planning" && <Message title="We're writing your story." text="Your characters will appear here in a few minutes." />}
       {story.status === "preview_failed" && <Message title="We couldn't prepare this story." text="You haven't been charged. Please try again." />}
       {story.status === "preview" && <Preview story={story} />}
-      {story.status === "generating" && <Generating story={story} onSaved={() => setStory({ ...story, emailSaved: true })} />}
+      {(story.status === "generating" || (story.status === "ready" && !sent)) && <Generating story={story} onSaved={() => setStory({ ...story, emailSaved: true })} />}
       {story.status === "failed" && (
         <Message title="Your film needs a little more time." text="Something went wrong while making it. We've been told, and your payment is safe." />
       )}
-      {story.status === "ready" && <Ready story={story} />}
+      {sent && <Message title="Your film is on its way to your inbox." text="Open the email to watch and download it. If you don't see it, check your spam folder." />}
     </main>
   );
 }
@@ -88,6 +89,7 @@ function Preview({ story }: { story: Story }) {
 }
 
 function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
+  const ready = story.status === "ready";
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -108,10 +110,12 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
 
   return (
     <>
-      <h1 className="font-serif text-4xl leading-tight">Your film is being made.</h1>
-      <p className="mt-4 text-lg">It usually takes 10 to 15 minutes.</p>
+      <h1 className="font-serif text-4xl leading-tight">{ready ? "Your film is ready." : "Your film is being made."}</h1>
+      <p className="mt-4 text-lg">
+        {ready ? "We deliver it by email." : "It usually takes 10 to 15 minutes. We deliver it by email."}
+      </p>
       {story.emailSaved ? (
-        <p role="status" className="mt-8 text-lg">We&apos;ll email you when it&apos;s ready. You can close this page.</p>
+        <p role="status" className="mt-8 text-lg">We&apos;ll email it to you the moment it&apos;s ready. You can close this page.</p>
       ) : (
         <form onSubmit={save} className="mt-8">
           <label htmlFor="email" className="block text-lg">Where should we send it?</label>
@@ -124,23 +128,11 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
             onChange={(event) => setEmail(event.target.value)}
             className="mt-2 w-full rounded-md border border-[#75695d] bg-white px-4 py-4 text-lg"
           />
-          <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>{busy ? "Saving…" : "Email me when it's ready"}</button>
+          <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>{busy ? "Saving…" : "Send me my film"}</button>
           {error && <p role="alert" className="mt-4 text-red-800">{error}</p>}
         </form>
       )}
       <Cast story={story} />
-    </>
-  );
-}
-
-function Ready({ story }: { story: Story }) {
-  const film = `/api/stories/${story.id}/download`;
-  return (
-    <>
-      <h1 className="font-serif text-4xl leading-tight">{story.title}</h1>
-      <video src={film} controls playsInline className="mx-auto my-8 max-h-[70dvh] rounded-lg bg-black" />
-      <a href={`${film}?save=1`} className={`${button} block text-center`}>Download my film</a>
-      <p className="mt-4">This link is private. Share it only with the people you want to see it.</p>
     </>
   );
 }

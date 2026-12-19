@@ -47,3 +47,6 @@ next-env.d.ts
 
 .vercel
 !.env.example
+
+# Supabase CLI
+supabase/.temp/

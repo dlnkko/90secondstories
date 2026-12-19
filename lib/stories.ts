@@ -1,4 +1,3 @@
-import { isAbortError } from "./abort";
 import { runAgent } from "./agent";
 import { storeGeneratedFile } from "./assets";
 import { alertOwner, sendStoryReady } from "./email";
@@ -9,10 +8,11 @@ import { ensureCharacterLooks, leadCharacters, startProduce } from "./pipeline";
 import { driveProduce } from "./produce";
 import { emptySlot, syncReferenceInclusion } from "./refs";
 import { structureScript } from "./script-structure";
-import { createProject, getProject, saveProject } from "./store";
-import { activeTask } from "./tasks";
+import { createProject, getProject, resetStoryboard, saveProject } from "./store";
+import { ensureStoryBrief } from "./story-brief";
 import type { Project } from "./types";
 import { projectDeliveredSrc } from "./video-jobs";
+import { claimProject, planningProjectIds, saveClaimedProject, workerEnabled } from "./worker-db";
 
 // Every film is the same length, whatever the customer writes.
 export const STORY_SECONDS = 90;
@@ -43,6 +43,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   project.scriptName = "story.txt";
   project.storyMode = "manual";
   project.targetDurationSeconds = STORY_SECONDS;
+  project.planStage = "script";
   for (const photo of input.photos) {
     const slot = emptySlot("character");
     const saved = await storeGeneratedFile({
@@ -63,37 +64,76 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   return project;
 }
 
-// The studio's manual flow: screenplay, story reading, scenes, then the characters in the chosen style.
-export async function planStory(project: Project) {
-  if (activeTask(project) || project.scenes.length) return project;
-  project.pendingTask = { kind: "plan", startedAt: nowIso() };
-  delete project.taskError;
-  await saveProject(project);
-  try {
+// Each stage is saved when it ends, so a run that is cut short loses one stage and the worker repeats only that.
+const NEXT_STAGE = { script: "reading", reading: "scenes", scenes: "cast", cast: undefined } as const;
+const PLAN_LEASE_SECONDS = 290;
+const NEW_STAGE_MS = 45_000;
+const STAGE_LIMIT_MS = 270_000;
+const MAX_STAGE_ATTEMPTS = 3;
+
+// The studio's manual flow, one stage at a time: screenplay, story reading, scenes, then the characters.
+async function runStage(project: Project, signal: AbortSignal) {
+  if (project.planStage === "script") {
     project.scriptText = await structureScript(project.scriptSource || project.scriptText);
     project.targetDurationSeconds = STORY_SECONDS;
-    await runAgent({ project, mode: "plan", fitToDuration: true, onEvent: () => undefined });
-    await ensureCharacterLooks(project, () => undefined);
-  } catch (error) {
-    project.taskError = isAbortError(error) ? "Stopped." : error instanceof Error ? error.message : String(error);
-    console.error("plan failed", project.id, project.taskError);
-  } finally {
-    delete project.pendingTask;
-    await saveProject(project);
+  } else if (project.planStage === "reading") {
+    await ensureStoryBrief(project, signal);
+  } else if (project.planStage === "scenes") {
+    if (project.scenes.length) resetStoryboard(project);
+    await runAgent({ project, mode: "plan", fitToDuration: true, onEvent: () => undefined, abortSignal: signal });
+  } else {
+    await ensureCharacterLooks(project, () => undefined, signal);
+    if (!looksReady(project)) throw new Error("Couldn't draw every character.");
   }
-  return project;
+}
+
+// Prepares the preview for as long as this run allows. The worker calls it again until no stage is left.
+export async function planStory(storyId: string) {
+  const startedAt = Date.now();
+  const leased = workerEnabled();
+  const project = leased ? await claimProject(storyId, PLAN_LEASE_SECONDS) : await getProject(storyId);
+  if (!project) return;
+  const signal = leased ? AbortSignal.timeout(STAGE_LIMIT_MS) : new AbortController().signal;
+  try {
+    while (project.planStage && (!leased || Date.now() - startedAt < NEW_STAGE_MS)) {
+      // Counted before the work, so a run the host kills still counts.
+      const attempt = (project.planAttempts || 0) + 1;
+      project.planAttempts = attempt;
+      if (attempt > MAX_STAGE_ATTEMPTS) {
+        project.taskError ||= "This step kept running out of time.";
+        delete project.planStage;
+        break;
+      }
+      await saveProject(project);
+      try {
+        await runStage(project, signal);
+        project.planStage = NEXT_STAGE[project.planStage];
+        delete project.planAttempts;
+        delete project.taskError;
+      } catch (error) {
+        project.taskError = error instanceof Error ? error.message : String(error);
+        console.error("plan failed", project.id, project.planStage, attempt, project.taskError);
+        if (attempt >= MAX_STAGE_ATTEMPTS) delete project.planStage;
+        break;
+      }
+    }
+  } finally {
+    if (leased) await saveClaimedProject(project, 0);
+    else await saveProject(project);
+  }
+}
+
+function looksReady(project: Project) {
+  return leadCharacters(project).every((character) => Boolean(character.portraitRemoteUrl || character.portraitPublicPath));
 }
 
 export function previewReady(project: Project) {
-  const leads = leadCharacters(project);
-  return (
-    project.scenes.length > 0 &&
-    !activeTask(project) &&
-    leads.every((character) => Boolean(character.portraitRemoteUrl || character.portraitPublicPath))
-  );
+  return project.scenes.length > 0 && !project.planStage && looksReady(project);
 }
 
 const NO_EMAIL_MS = 30 * 60 * 1000;
+// No new render step starts after this, which leaves a slow one (cutting, joining) over three minutes to finish.
+const RENDER_BUDGET_MS = 60_000;
 
 async function startPaidStory(storyId: string) {
   if (!(await claimStart(storyId))) return;
@@ -135,7 +175,7 @@ export async function advanceOrder(storyId: string) {
       await startPaidStory(storyId);
       order = (await getOrder(storyId)) || order;
     }
-    const project = (await driveProduce(storyId, 120_000)) || (await getProject(storyId));
+    const project = (await driveProduce(storyId, RENDER_BUDGET_MS)) || (await getProject(storyId));
     if (!project) return;
     if (projectDeliveredSrc(project)) {
       order = (await getOrder(storyId)) || order;
@@ -154,16 +194,19 @@ export async function advanceOrder(storyId: string) {
   }
 }
 
-export async function advanceOpenOrders() {
-  const orders = await openOrders();
-  return { count: orders.length, work: () => Promise.allSettled(orders.map((order) => advanceOrder(order.story_id))) };
+// Everything unfinished: previews being prepared, films being made, emails to send.
+export async function advanceOpenWork() {
+  const [orders, plans] = await Promise.all([openOrders(), planningProjectIds()]);
+  const work = () =>
+    Promise.allSettled([...orders.map((order) => advanceOrder(order.story_id)), ...plans.map((id) => planStory(id))]);
+  return { count: orders.length + plans.length, work };
 }
 
 // Only what the customer may see. The script, the prompts and the provider links stay on the server.
 export function publicStory(project: Project, order: Order | null) {
   const ready = Boolean(projectDeliveredSrc(project));
   const status = !order
-    ? project.taskError
+    ? project.taskError && !project.planStage
       ? "preview_failed"
       : previewReady(project)
         ? "preview"

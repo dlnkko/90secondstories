@@ -14,6 +14,19 @@ export async function activeProjectIds(): Promise<string[]> {
   return Array.isArray(data) ? data.map(String) : [];
 }
 
+// Stories whose preview is still being prepared.
+export async function planningProjectIds(): Promise<string[]> {
+  if (!databaseReady()) return [];
+  const { data, error } = await (await createClient())
+    .from("projects")
+    .select("id")
+    .not("payload->>planStage", "is", null)
+    .order("created_at")
+    .limit(20);
+  if (error) throw new Error(error.message);
+  return data.map((row) => String(row.id));
+}
+
 // Returns null while another invocation holds the lease.
 export async function claimProject(id: string, leaseSeconds: number): Promise<Project | null> {
   const { data, error } = await (await createClient()).rpc("worker_claim", { p_id: id, p_seconds: leaseSeconds });

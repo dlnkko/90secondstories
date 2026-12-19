@@ -4,7 +4,7 @@ import { isStoryId } from "@/lib/story-id";
 import { advanceOrder, retryStory } from "@/lib/stories";
 
 export const runtime = "nodejs";
-export const maxDuration = 800;
+export const maxDuration = 300;
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   if (!isInternal(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });

@@ -48,3 +48,12 @@ test("the page never receives the script, the prompts or the film's storage link
   assert.equal(publicStory(project, null).status, "preview");
   assert.doesNotMatch(text, /secret\.mp4|wrong bus and meets/);
 });
+
+test("a story stays in preparation until its last step is done", () => {
+  const project = film();
+  project.planStage = "cast";
+  project.taskError = "A try failed and will be repeated.";
+  assert.equal(publicStory(project, null).status, "planning");
+  delete project.planStage;
+  assert.equal(publicStory(project, null).status, "preview_failed");
+});
