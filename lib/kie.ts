@@ -13,6 +13,8 @@ const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const KIE_BASE = "https://api.kie.ai";
 const REVANA_BASE = "https://api.revana.si/v1";
 const KIE_TASK_PREFIX = "kie:";
+// Every Revana clip runs on Flash, never on the dearer Seedance 2.5.
+const REVANA_MODEL = "seedance-2.5-flash";
 const REVANA_TASK_PREFIX = "revana:";
 const SEEDANCE_FAST_MODEL = "bytedance/seedance-2.0-fast";
 const KIE_SEEDANCE_MODEL = "bytedance/seedance-2-5";
@@ -366,9 +368,10 @@ async function submitRevanaSeedance(options: SeedanceRequest) {
   const duration = Math.min(30, Math.max(4, Math.round(options.duration && options.duration > 0 ? options.duration : 8)));
   const aspectRatio =
     options.aspectRatio === "adaptive" ? "adaptive" : options.aspectRatio === "9:16" ? "9:16" : options.aspectRatio === "1:1" ? "1:1" : "16:9";
-  const images = (options.referenceImageUrls || []).filter(Boolean).slice(0, 30);
-  const videos = (options.referenceVideoUrls || []).filter(Boolean).slice(0, 10);
-  const audios = (options.referenceAudioUrls || []).filter(Boolean).slice(0, 10);
+  if ((options.referenceImageUrls || []).filter(Boolean).length > FLASH_LIMITS.images) console.warn("more reference images than Seedance 2.5 Flash takes");
+  const images = (options.referenceImageUrls || []).filter(Boolean).slice(0, FLASH_LIMITS.images);
+  const videos = (options.referenceVideoUrls || []).filter(Boolean).slice(-1);
+  const audios = (options.referenceAudioUrls || []).filter(Boolean).slice(0, FLASH_LIMITS.audios);
   const prompt = options.prompt
     .replace(/,?\s*the same moment played again if it was under 3 seconds\.?/gi, "")
     .replace(/[^\S\n]{2,}/g, " ")
@@ -385,7 +388,7 @@ async function submitRevanaSeedance(options: SeedanceRequest) {
   if (audios.length) input.audio_urls = audios;
   const listed = duration * (videos.length ? 0.06 : 0.09);
   const maxCost = Math.max(0.5, Number(((listed + videos.length * 30 * 0.06) * 1.5).toFixed(2)));
-  const body = JSON.stringify({ model: runsOnFlash(options) ? "seedance-2.5-flash" : "seedance-2.5", input, max_cost_usd: maxCost });
+  const body = JSON.stringify({ model: REVANA_MODEL, input, max_cost_usd: maxCost });
   const idempotency = randomUUID();
   let response: Response | null = null;
   for (let attempt = 1; attempt <= 5; attempt += 1) {

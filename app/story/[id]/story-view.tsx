@@ -5,7 +5,7 @@ import type { publicStory } from "@/lib/stories";
 
 type Story = ReturnType<typeof publicStory>;
 
-const button = "rounded-md bg-[#241c15] px-6 py-4 text-lg text-white disabled:opacity-60";
+const button = "rounded-lg bg-balloon px-6 py-4 text-lg font-semibold text-white hover:bg-balloon-dark disabled:opacity-60";
 
 export function StoryView({ initial }: { initial: Story }) {
   const [story, setStory] = useState<Story>(initial);
@@ -38,7 +38,7 @@ export function StoryView({ initial }: { initial: Story }) {
 function Message({ title, text }: { title: string; text: string }) {
   return (
     <div role="status">
-      <h1 className="font-serif text-4xl leading-tight">{title}</h1>
+      <h1 className="font-display text-4xl leading-tight">{title}</h1>
       <p className="mt-4 text-lg">{text}</p>
     </div>
   );
@@ -51,7 +51,7 @@ function Cast({ story }: { story: Story }) {
         <li key={`${character.name}-${index}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={character.image} alt="" className="aspect-square w-full rounded-lg object-cover" />
-          <p className="mt-2 font-serif text-lg">{character.name}</p>
+          <p className="mt-2 font-display text-lg">{character.name}</p>
         </li>
       ))}
     </ul>
@@ -77,13 +77,13 @@ function Preview({ story }: { story: Story }) {
 
   return (
     <>
-      <h1 className="font-serif text-4xl leading-tight">{story.title}</h1>
+      <h1 className="font-display text-4xl leading-tight">{story.title}</h1>
       <p className="mt-4 text-lg">Meet the cast of your 90-second film.</p>
       <Cast story={story} />
       <button type="button" onClick={pay} disabled={busy} className={`${button} w-full`}>
         {busy ? "Opening checkout…" : "Make my film for $39"}
       </button>
-      {error && <p role="alert" className="mt-4 text-red-800">{error}</p>}
+      {error && <p role="alert" className="mt-4 font-semibold text-balloon-dark">{error}</p>}
     </>
   );
 }
@@ -110,7 +110,7 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
 
   return (
     <>
-      <h1 className="font-serif text-4xl leading-tight">{ready ? "Your film is ready." : "Your film is being made."}</h1>
+      <h1 className="font-display text-4xl leading-tight">{ready ? "Your film is ready." : "Your film is being made."}</h1>
       <p className="mt-4 text-lg">
         {ready ? "We deliver it by email." : "It usually takes 10 to 15 minutes. We deliver it by email."}
       </p>
@@ -126,10 +126,10 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
             autoComplete="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="mt-2 w-full rounded-md border border-[#75695d] bg-white px-4 py-4 text-lg"
+            className="mt-2 w-full rounded-lg border border-line bg-white px-4 py-4 text-lg"
           />
           <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>{busy ? "Saving…" : "Send me my film"}</button>
-          {error && <p role="alert" className="mt-4 text-red-800">{error}</p>}
+          {error && <p role="alert" className="mt-4 font-semibold text-balloon-dark">{error}</p>}
         </form>
       )}
       <Cast story={story} />

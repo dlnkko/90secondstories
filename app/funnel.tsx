@@ -1,0 +1,360 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+// Prototype. The answers stay in this browser: nothing is uploaded, generated or charged yet.
+
+type Person = { id: number; name: string; about: string; photo: string };
+type Style = "pixar" | "claymation";
+
+const MIN_STORY = 40;
+const MAX_PEOPLE = 5;
+const STARTERS = [
+  { label: "My parents", text: "My parents met " },
+  { label: "Our dog", text: "We got our dog " },
+  { label: "A bad trip", text: "We were supposed to " },
+];
+const FEELINGS = ["Funny", "Tender", "Adventurous", "Bittersweet"];
+const STYLES: { id: Style; label: string; text: string; image: string }[] = [
+  { id: "pixar", label: "3D animated", text: "Soft light and expressive faces", image: "/samples/3d-cat.webp" },
+  { id: "claymation", label: "Claymation", text: "Handmade, with fingerprints in the clay", image: "/samples/clay-cat.webp" },
+];
+const STEPS = ["story", "people", "place", "words", "feeling", "style", "review", "done"] as const;
+const QUESTIONS = 5;
+const REVIEW = STEPS.indexOf("review");
+
+const primary = "min-h-14 rounded-lg bg-balloon px-7 text-lg font-semibold text-white hover:bg-balloon-dark";
+const field = "w-full rounded-lg border border-line bg-white px-4 py-3 text-lg placeholder:text-muted";
+const choice = "cursor-pointer rounded-lg border-2 border-transparent bg-white has-checked:border-balloon has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink";
+
+export function Funnel() {
+  const [step, setStep] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+  const [story, setStory] = useState("");
+  const [people, setPeople] = useState<Person[]>([{ id: 1, name: "", about: "", photo: "" }]);
+  const [place, setPlace] = useState("");
+  const [when, setWhen] = useState("");
+  const [words, setWords] = useState("");
+  const [feeling, setFeeling] = useState("");
+  const [style, setStyle] = useState<Style | "">("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const storyBox = useRef<HTMLTextAreaElement>(null);
+  const name = STEPS[step];
+
+  // The phone's back gesture goes to the previous question, not out of the page.
+  useEffect(() => {
+    const back = (event: PopStateEvent) => {
+      setError("");
+      setEditing(false);
+      setStep(Number(event.state?.funnelStep) || 0);
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+
+  useEffect(() => {
+    if (!step) return;
+    window.scrollTo(0, 0);
+    heading.current?.focus();
+  }, [step]);
+
+  function go(next: number) {
+    setError("");
+    window.history.pushState({ ...window.history.state, funnelStep: next }, "");
+    setStep(next);
+  }
+
+  function problem() {
+    if (name === "story" && story.trim().length < MIN_STORY) return "Tell us a little more. Two or three sentences is enough to start.";
+    if (name === "people" && !people.some((person) => person.name.trim())) return "Add at least one name.";
+    if (name === "people" && people.some((person) => !person.name.trim() && (person.about.trim() || person.photo))) return "Add a name for everyone you described.";
+    if (name === "feeling" && !feeling) return "Pick the one that fits best.";
+    if (name === "style" && !style) return "Pick a look for your film.";
+    return "";
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const issue = problem();
+    if (issue) return setError(issue);
+    go(editing && step < REVIEW ? REVIEW : step + 1);
+    setEditing(false);
+  }
+
+  // From the summary: change one answer and come straight back.
+  function edit(target: number) {
+    setEditing(true);
+    go(target);
+  }
+
+  function changePerson(id: number, patch: Partial<Person>) {
+    setPeople((list) => list.map((person) => (person.id === id ? { ...person, ...patch } : person)));
+  }
+
+  function start(text: string) {
+    setStory(text);
+    requestAnimationFrame(() => {
+      storyBox.current?.focus();
+      storyBox.current?.setSelectionRange(text.length, text.length);
+    });
+  }
+
+  const alert = error && <p role="alert" className="mt-4 font-semibold text-balloon-dark">{error}</p>;
+  const cast = people.filter((person) => person.name.trim());
+  const first = cast[0]?.name.trim() || "anyone";
+
+  if (name === "story") {
+    return (
+      <main className="mx-auto grid min-h-dvh max-w-6xl items-center gap-10 px-5 py-8 md:grid-cols-[1.25fr_1fr] md:px-10">
+        <form onSubmit={submit} noValidate>
+          <p className="font-semibold">90 Second Stories</p>
+          <h1 className="mt-6 font-display text-[2.5rem] leading-[1.08] text-balance md:text-6xl">The best stories of your life were never filmed.</h1>
+          <p className="mt-4 text-lg">Tell us one. We&apos;ll make it a 90-second animated film starring the people who were there.</p>
+          <label htmlFor="story" className="mt-7 block text-lg font-semibold">What happened?</label>
+          <textarea
+            id="story"
+            ref={storyBox}
+            rows={4}
+            maxLength={5000}
+            value={story}
+            onChange={(event) => setStory(event.target.value)}
+            placeholder="Grandpa got on the wrong bus in 1962, and the only empty seat was next to her…"
+            className={`${field} mt-2 block`}
+          />
+          {!story && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="mr-1">Start with</span>
+              {STARTERS.map((starter) => (
+                <button key={starter.label} type="button" onClick={() => start(starter.text)} className="min-h-11 rounded-lg border border-line px-3 hover:bg-white">
+                  {starter.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {alert}
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <button type="submit" className={`${primary} w-full sm:w-auto`}>{editing ? "Save my story" : "Start my film"}</button>
+            <p>See your characters first. The film is $39.</p>
+          </div>
+        </form>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/samples/3d-girl.webp" alt="A 3D animated girl in a yellow sweater holding a red balloon" className="aspect-[4/5] w-full rounded-lg object-cover object-top" />
+      </main>
+    );
+  }
+
+  const title = (text: string) => (
+    <h1 ref={heading} tabIndex={-1} className="font-display text-[2rem] leading-tight text-balance outline-none md:text-5xl">{text}</h1>
+  );
+
+  if (name === "done") {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-5 py-10">
+        {title("That's a story worth filming.")}
+        <p className="mt-4 text-lg">We&apos;re opening soon, so this is where it stops for now. Your story and photos never left this page, and you haven&apos;t been charged.</p>
+        <button type="button" onClick={() => window.history.back()} className={`${primary} mt-8 self-start`}>Back to my story</button>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-2xl px-5 py-6 md:py-12">
+      <div className="mb-8 flex items-center gap-4">
+        <button type="button" onClick={() => window.history.back()} className="-ml-3 min-h-11 px-3 font-semibold underline underline-offset-4">Back</button>
+        {step <= QUESTIONS && (
+          <>
+            <div aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-white">
+              <div className="h-full bg-balloon transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(step / QUESTIONS) * 100}%` }} />
+            </div>
+            <p className="tabular-nums">{step} of {QUESTIONS}</p>
+          </>
+        )}
+      </div>
+
+      <form onSubmit={submit} noValidate>
+        {name === "people" && (
+          <>
+            {title("Who was there?")}
+            <p className="mt-3 text-lg">People and pets both count. A clear photo of one face works best, and you can skip it if you don&apos;t have one.</p>
+            <ul className="mt-6 space-y-4">
+              {people.map((person, index) => (
+                <PersonCard
+                  key={person.id}
+                  person={person}
+                  number={index + 1}
+                  onChange={(patch) => changePerson(person.id, patch)}
+                  onRemove={people.length > 1 ? () => setPeople((list) => list.filter((item) => item.id !== person.id)) : undefined}
+                  onError={setError}
+                />
+              ))}
+            </ul>
+            {people.length < MAX_PEOPLE && (
+              <button
+                type="button"
+                onClick={() => setPeople((list) => [...list, { id: Math.max(...list.map((item) => item.id)) + 1, name: "", about: "", photo: "" }])}
+                className="mt-4 min-h-12 w-full rounded-lg border border-line px-4 text-lg font-semibold hover:bg-white"
+              >
+                Add someone else
+              </button>
+            )}
+          </>
+        )}
+
+        {name === "place" && (
+          <>
+            {title("Where and when did it happen?")}
+            <p className="mt-3 text-lg">It helps us get the streets, the clothes and the cars right. A guess is fine.</p>
+            <label htmlFor="place" className="mt-6 block text-lg font-semibold">Where</label>
+            <input id="place" value={place} maxLength={120} onChange={(event) => setPlace(event.target.value)} placeholder="A bus in Chicago" className={`${field} mt-2`} />
+            <label htmlFor="when" className="mt-5 block text-lg font-semibold">When</label>
+            <input id="when" value={when} maxLength={120} onChange={(event) => setWhen(event.target.value)} placeholder="Winter of 1962" className={`${field} mt-2`} />
+          </>
+        )}
+
+        {name === "words" && (
+          <>
+            {title(`What did ${first} say?`)}
+            <p className="mt-3 text-lg">If your family still repeats a line from that day, write it here and who said it. We&apos;ll keep it word for word.</p>
+            <label htmlFor="words" className="mt-6 block text-lg font-semibold">The words you remember</label>
+            <textarea id="words" rows={4} maxLength={600} value={words} onChange={(event) => setWords(event.target.value)} placeholder={`${first === "anyone" ? "Tom" : first}: "Is this seat taken?"`} className={`${field} mt-2 block`} />
+          </>
+        )}
+
+        {name === "feeling" && (
+          <fieldset>
+            <legend className="contents">{title("How should it feel?")}</legend>
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              {FEELINGS.map((item) => (
+                <label key={item} className={`${choice} flex min-h-16 items-center gap-3 px-5 text-xl`}>
+                  <input type="radio" name="feeling" value={item} checked={feeling === item} onChange={() => setFeeling(item)} className="size-5 accent-balloon outline-none" />
+                  {item}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        {name === "style" && (
+          <fieldset>
+            <legend className="contents">{title("Pick a look.")}</legend>
+            <div className="mt-6 grid grid-cols-2 gap-3 md:gap-5">
+              {STYLES.map((item) => (
+                <label key={item.id} className={`${choice} overflow-hidden`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={item.image} alt="" className="aspect-square w-full object-cover" />
+                  <span className="flex items-start gap-3 p-3 md:p-4">
+                    <input type="radio" name="style" value={item.id} checked={style === item.id} onChange={() => setStyle(item.id)} className="mt-1 size-5 shrink-0 accent-balloon outline-none" />
+                    <span>
+                      <span className="block text-lg leading-snug font-semibold">{item.label}</span>
+                      <span className="block leading-snug">{item.text}</span>
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        {name === "review" && (
+          <>
+            {title("Here's what we'll film.")}
+            <dl className="mt-6 divide-y divide-backdrop rounded-lg bg-white px-5">
+              <Answer label="Story" onEdit={() => edit(0)}>{story.trim()}</Answer>
+              <Answer label="Cast" onEdit={() => edit(1)}>
+                <ul className="space-y-3">
+                  {cast.map((person) => (
+                    <li key={person.id} className="flex items-center gap-3">
+                      {person.photo && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={person.photo} alt="" className="size-12 rounded-lg object-cover" />
+                      )}
+                      <span><strong>{person.name.trim()}</strong>{person.about.trim() && `, ${person.about.trim()}`}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Answer>
+              <Answer label="Setting" onEdit={() => edit(2)}>{[place.trim(), when.trim()].filter(Boolean).join(", ") || "We'll work it out from your story"}</Answer>
+              <Answer label="Words to keep" onEdit={() => edit(3)}>{words.trim() || "None"}</Answer>
+              <Answer label="Feeling" onEdit={() => edit(4)}>{feeling}</Answer>
+              <Answer label="Look" onEdit={() => edit(5)}>{STYLES.find((item) => item.id === style)?.label}</Answer>
+            </dl>
+          </>
+        )}
+
+        {alert}
+        <button type="submit" className={`${primary} mt-8 w-full`}>
+          {name === "review"
+            ? "Show me my characters"
+            : (name === "words" && !words.trim()) || (name === "place" && !place.trim() && !when.trim())
+              ? "Skip this one"
+              : "Continue"}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+function Answer({ label, onEdit, children }: { label: string; onEdit: () => void; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] gap-x-4 py-4">
+      <dt className="text-muted">{label}</dt>
+      <dd className="col-start-1 text-lg break-words whitespace-pre-line">{children}</dd>
+      <dd className="col-start-2 row-span-2 row-start-1">
+        <button type="button" onClick={onEdit} aria-label={`Change ${label.toLowerCase()}`} className="-mr-3 min-h-11 px-3 font-semibold underline underline-offset-4">Change</button>
+      </dd>
+    </div>
+  );
+}
+
+function PersonCard({ person, number, onChange, onRemove, onError }: {
+  person: Person;
+  number: number;
+  onChange: (patch: Partial<Person>) => void;
+  onRemove?: () => void;
+  onError: (text: string) => void;
+}) {
+  function pick(file?: File) {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return onError("Use a JPG, PNG or WEBP photo.");
+    onError("");
+    if (person.photo) URL.revokeObjectURL(person.photo);
+    onChange({ photo: URL.createObjectURL(file) });
+  }
+
+  return (
+    <li className="rounded-lg bg-white p-4">
+      <div className="grid grid-cols-[6rem_1fr] gap-4">
+        <label className="relative grid aspect-[3/4] cursor-pointer place-items-center self-start overflow-hidden rounded-lg border border-dashed border-line text-center font-semibold has-focus-visible:outline-3 has-focus-visible:outline-ink">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label={`Photo of ${person.name.trim() || `person ${number}`}`}
+            onChange={(event) => {
+              pick(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+            className="sr-only"
+          />
+          {person.photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={person.photo} alt="" className="absolute inset-0 size-full object-cover" />
+          ) : (
+            <span aria-hidden="true" className="px-2">Add a photo</span>
+          )}
+        </label>
+        <div className="min-w-0">
+          <label htmlFor={`name-${person.id}`} className="block font-semibold">Name</label>
+          <input id={`name-${person.id}`} value={person.name} maxLength={60} autoComplete="off" onChange={(event) => onChange({ name: event.target.value })} placeholder="Tom" className={`${field} mt-1`} />
+          <label htmlFor={`about-${person.id}`} className="mt-3 block font-semibold">Who they were then</label>
+          <input id={`about-${person.id}`} value={person.about} maxLength={160} autoComplete="off" onChange={(event) => onChange({ about: event.target.value })} placeholder="My grandfather, 24" className={`${field} mt-1`} />
+        </div>
+      </div>
+      {onRemove && (
+        <button type="button" onClick={onRemove} className="mt-2 -mb-2 min-h-11 font-semibold underline underline-offset-4">
+          Remove {person.name.trim() || `person ${number}`}
+        </button>
+      )}
+    </li>
+  );
+}

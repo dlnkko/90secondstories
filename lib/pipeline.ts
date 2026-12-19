@@ -19,7 +19,7 @@ import { applyScriptLooks } from "./cast-roster";
 import { assignCharacterSourcePhotos, dropUnscriptedDialogue, isUnseenVoice, partNeedsPackshot, promptReadyReferences, refineStoryLeads, sceneRequiresAsset } from "./refs";
 import { abortableDelay, isAbortError, throwIfAborted } from "./abort";
 import { uploadFalBuffer } from "./fal";
-import { characterAnchorPrompt, characterLookFromPhotoPrompt, characterLookPrompt, characterLookRevisionPrompt, labeledReferencePrompt, locationPlatePrompt, narrationLines, narratorVoicePrompt, openingFrameCharacters, packedScenePrompt, sceneFramePrompt, type PromptRef } from "./style";
+import { characterAnchorPrompt, characterLookFromPhotoPrompt, characterLookPrompt, characterLookRevisionPrompt, labeledReferencePrompt, locationPlatePrompt, openingFrameCharacters, packedScenePrompt, sceneFramePrompt, type PromptRef } from "./style";
 import { clockBeatSeconds, exactFilmParts, fitPartsToBudget, fitSpokenScenes, packScenesIntoParts, sceneDurationFloor, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot } from "./timing";
 import { ensureSongWords, expandSongScenes } from "./song";
 import type { Batch, Character, Project, ReferenceAsset } from "./types";
@@ -475,75 +475,6 @@ async function stepCharacterIntros(project: Project): Promise<StepResult> {
     }
   }
   return { ready: speakingLeads(project).every((character) => hasFreshAnchor(character)) };
-}
-
-// Changing the voice notes or the first narrated line re-records the narrator reference.
-function narratorVoiceSource(project: Project) {
-  if (!narrationLines(project).length) return "";
-  return narratorVoicePrompt(project);
-}
-
-function freshNarratorVoice(project: Project) {
-  const source = narratorVoiceSource(project);
-  const voice = project.narratorVoice;
-  return source && voice?.remoteUrl && voice.source === source ? voice : undefined;
-}
-
-// A missing narrator reference never blocks the video: after the last attempt the story goes on without it.
-async function stepNarratorVoice(project: Project): Promise<StepResult> {
-  if (project.song) return { ready: true };
-  const source = narratorVoiceSource(project);
-  if (!source || freshNarratorVoice(project)) return { ready: true };
-  if (project.narratorVoice?.source !== source) project.narratorVoice = { source, attempts: 0 };
-  const voice = project.narratorVoice!;
-  const taskId = realKieVideoTaskId(voice.taskId);
-  if (taskId) {
-    const peek = await peekKieTask(taskId);
-    if (peek.status === "pending") return { ready: false };
-    if (peek.status === "success") {
-      let saved: { publicPath?: string };
-      try {
-        saved = await persistVideo(project, peek.url, [project.id, "anchors", "narrator-voice"]);
-      } catch {
-        saved = { publicPath: await publicVideoUrl(peek.url).catch(() => "") };
-      }
-      const url = saved.publicPath || peek.url;
-      voice.publicPath = url;
-      voice.remoteUrl = isOpenRouterContent(peek.url) && isHttpUrl(url) ? url : peek.url;
-      delete voice.taskId;
-      await saveSoon(project);
-      return { ready: true };
-    }
-    delete voice.taskId;
-  }
-  if ((voice.attempts || 0) >= MAX_JOB_ATTEMPTS) return { ready: true };
-  voice.attempts = (voice.attempts || 0) + 1;
-  try {
-    await submitSeedance25ReferenceVideo({
-      prompt: source,
-      duration: ANCHOR_SECONDS,
-      aspectRatio: normalizeAspectRatio(project.aspectRatio),
-      generateAudio: true,
-      resolution: "480p",
-      model: "bytedance/seedance-2.0-fast",
-      seed: projectSeed(project),
-      onTaskCreated: async (id) => {
-        voice.taskId = id;
-        await saveSoon(project);
-      },
-    });
-  } catch (error) {
-    console.warn("narrator voice submit failed", project.id, error instanceof Error ? error.message : error);
-    await saveSoon(project);
-  }
-  return { ready: false };
-}
-
-async function narratorVoiceRef(project: Project, sceneIndexes: number[], abortSignal?: AbortSignal): Promise<PromptRef | undefined> {
-  const voice = freshNarratorVoice(project);
-  if (!voice || !narrationLines(project, sceneIndexes).length) return undefined;
-  const url = await resolveUploadUrl(voice.remoteUrl, voice.publicPath, abortSignal);
-  return url ? { url, kind: "narrator", name: "Narrator" } : undefined;
 }
 
 const PART_RETRY_MS = 2 * 60 * 1000;
@@ -1138,18 +1069,11 @@ export async function advanceProduce(project: Project, onStatus: StatusFn): Prom
     return "failed";
   }
   onStatus("Generating your video…");
-  const storyStarted = project.batches.some(
-    (batch) => batch.videoPublicPath || batch.videoRemoteUrl || realKieVideoTaskId(batch.kieVideoTaskId),
-  );
-  const oneShot = shouldGenerateOneShot(project.targetDurationSeconds, project.scenes);
-  const realistic = project.style === "realistic";
-  const narrator = storyStarted || oneShot || realistic || project.song ? { ready: true } : await stepNarratorVoice(project);
   if (!project.platesTried) {
     await ensureLocationPlates(project, onStatus);
     project.platesTried = true;
     await saveSoon(project);
   }
-  if (!narrator.ready) return "waiting";
   const story = await stepStoryParts(project);
   if (story.failed) {
     failProduce(project, story.failed);
@@ -1790,18 +1714,9 @@ async function collectLongformReferences(project: Project, batch: Batch, abortSi
   await ensureCarriedProducts(project, imageEntries, batch.sceneIndexes, abortSignal);
   dropUnusedPackshots(project, imageEntries, batch.sceneIndexes);
   const videoEntries = await stableCharacterVideos(project, abortSignal);
-  const narrator = await narratorVoiceRef(project, batch.sceneIndexes, abortSignal);
+  // Seedance 2.5 Flash takes one reference clip. The previous ending wins: it carries the picture and the voices.
   const tail = batch.faceRefsDropped ? undefined : await previousTailRef(project, batch, abortSignal);
-  const reserve = (narrator ? 1 : 0) + (tail ? 1 : 0);
-  const characters = videoEntries.slice(0, Math.max(0, MAX_ANCHOR_VIDEOS - reserve));
-  return {
-    imageEntries,
-    videoEntries: [
-      ...characters,
-      ...(narrator ? [narrator] : []),
-      ...(tail ? [tail] : []),
-    ],
-  };
+  return { imageEntries, videoEntries: tail ? [tail] : videoEntries.slice(0, 1) };
 }
 
 async function collectReferences(project: Project, batch: Batch, abortSignal?: AbortSignal) {
