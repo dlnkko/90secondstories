@@ -5,7 +5,7 @@ import { driveProduce } from "./produce";
 import { applyScriptLooks, castBrief, lookIsThin } from "./cast-roster";
 import { diversifyInventedCast, englishExtraName, englishSpeakerName, packedScenePrompt, stampProductPlacement } from "./style";
 import { dropSpeechFragments } from "./speech-echo";
-import { balancePartSceneSeconds, estimateSceneSeconds, fitSpokenScenes, parseDurationFromText, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot, storyArc, userTimedSeconds } from "./timing";
+import { balancePartSceneSeconds, estimateSceneSeconds, fitSpokenScenes, parseDurationFromText, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot, storyArc, takeMaxSeconds, userTimedSeconds } from "./timing";
 import { ensureSceneShots } from "./shots";
 import { scriptIsScreenplay } from "./script";
 import { linesFromBlock, looksLikeSpeaker, stripCueLines } from "./script-cues";
@@ -464,7 +464,7 @@ function projectSnapshot(project: Project) {
     })),
     lastVideo: project.lastVideoFileName || null,
     durationAuto: false,
-    oneShot: shouldGenerateOneShot(project.targetDurationSeconds, project.scenes),
+    oneShot: shouldGenerateOneShot(project.targetDurationSeconds, project.scenes, takeMaxSeconds(project)),
     resolution: "480p",
     targetDurationSeconds: project.targetDurationSeconds || null,
     durationPending: false,
@@ -1513,6 +1513,13 @@ function songPicture(summary: string, lipsync = false) {
   return cleaned.replace(/\s{2,}/g, " ").replace(/\s+([,.])/g, "$1").trim();
 }
 
+// The system prompt counts generations in 30 second takes. HappyWan renders 45.
+function takeLine(project: Project) {
+  const max = takeMaxSeconds(project);
+  if (max === 30) return "";
+  return `This film renders on HappyWan, not Seedance. One generation holds up to ${max} seconds, not 30. Wherever these rules count generations in 30 second takes, use ${max}: a film of ${max} seconds or less is one generation, and a longer film is generations of up to ${max} seconds each.`;
+}
+
 function planTask(project: Project, fitToDuration = false) {
   const styleLine = `Style: ${project.style}. Pixar, claymation, and realistic use this same story. The style only changes how the picture looks. Aspect: ${project.aspectRatio}. Call extract_storyboard once, then stop.`;
   if (project.song) {
@@ -1588,7 +1595,7 @@ Every scene is 2 or 3 seconds. Never 4 or more. A 30 second part is 10 to 15 sce
   const presence = `The product image and the logo belong only to a scene whose action has them in a hand, on a surface, or in frame. A scene that does not need them leaves out the product, the package, the box, the logo, and the brand. On a concept, that scene is the turn. On a written script, it is only a scene the script already gives the product. Problem beats that show an old or failed remedy use a plain generic unnamed pack, never the attached product.${productIsApp(project) ? ` ${appOnIphoneLine("The attached product")}` : ""}`;
   const watched = [understood ? "" : productLookBrief(project), productUseBrief(project)].filter(Boolean).join(" ");
   const timing = timedRows
-    ? "Each clock range is that beat's length. A 15 second hook stays 15 seconds. Do not stretch it to fill a 30 second generation."
+    ? "Each clock range is that beat's length. A 15 second hook stays 15 seconds. Do not stretch it to fill a generation."
     : screenplay
     ? "Keep their lines and their order. Two short lines may share one shot. From the third line, or once the beat runs past about 8 seconds, change the camera. Wider when the room or a doorway matters, closer on the person speaking, a reverse on the listener, a move when someone walks. In the summary, say which side of a door each person is on. Someone who arrives is outside and has not entered. The person who opens the door is inside."
     : ordered
@@ -1598,17 +1605,17 @@ Every scene is 2 or 3 seconds. Never 4 or more. A 30 second part is 10 to 15 sce
   const arc = timedRows
     ? "The clocks set the order. The length they chose is the film. Fit their beats into it. Do not move the ending into an earlier beat."
     : screenplay
-      ? `${storyArc(project.targetDurationSeconds || 15)} Keep their events and their lines, in their order, inside the length they chose. Stage the shots and the positions. Do not add a scene they did not write.`
+      ? `${storyArc(project.targetDurationSeconds || 15, takeMaxSeconds(project))} Keep their events and their lines, in their order, inside the length they chose. Stage the shots and the positions. Do not add a scene they did not write.`
       : ordered
-      ? `${storyArc(project.targetDurationSeconds || 15)} Fit the headings they wrote into the length they chose, in their order. Do not add a scene they did not write.`
-      : storyArc(project.targetDurationSeconds || 15);
+      ? `${storyArc(project.targetDurationSeconds || 15, takeMaxSeconds(project))} Fit the headings they wrote into the length they chose, in their order. Do not add a scene they did not write.`
+      : storyArc(project.targetDurationSeconds || 15, takeMaxSeconds(project));
   const manual = !automatic && (Boolean(fitToDuration) || manualMode || timedRows || screenplay || ordered);
   const fit = manual
     ? `The user chose ${project.targetDurationSeconds} seconds. That is the length. Do not call the script too long or too short. Fit their visuals and their spoken lines into that length. Keep every spoken line, in their order and in their words. Shorten the pauses, the holds, and the action so every line fits inside that length. Do not drop a spoken line. Do not invent a scene they did not write. Lines under UNUSED stay out.`
     : `The user chose ${project.targetDurationSeconds} seconds and wrote a concept, not a storyboard. You write the scenes. The film fills that length.`;
   return withStoryReading(
     project,
-    `${fit} ${opening} ${known} ${pages} ${watched} ${presence} ${arc} Dialogue language: ${language}. Only spoken dialogue is in ${language}. Write action, camera, locations, and descriptions in English. A spoken line the user already wrote stays in their words. Target total duration: ${project.targetDurationSeconds}s. The story you write fills that length. A generation is at most 30s and only as long as the scenes inside it. Generations can be 15s, 25s, or 5s, and together they are ${project.targetDurationSeconds}s. A generation is not one heading. A short beat stays short. Do not lengthen it to fill a generation, and do not leave the next scene out because the time left is short. That scene starts the next generation at its own length. Do not stretch a clock. ${timing} ${styleLine}`,
+    `${fit} ${opening} ${known} ${pages} ${watched} ${presence} ${arc} Dialogue language: ${language}. Only spoken dialogue is in ${language}. Write action, camera, locations, and descriptions in English. A spoken line the user already wrote stays in their words. Target total duration: ${project.targetDurationSeconds}s. The story you write fills that length. ${takeLine(project)} A generation is at most ${takeMaxSeconds(project)}s and only as long as the scenes inside it. Generations can be 15s, 25s, or 5s, and together they are ${project.targetDurationSeconds}s. A generation is not one heading. A short beat stays short. Do not lengthen it to fill a generation, and do not leave the next scene out because the time left is short. That scene starts the next generation at its own length. Do not stretch a clock. ${timing} ${styleLine}`,
   );
 }
 
@@ -1692,9 +1699,9 @@ export async function runAgent(options: {
     (mode === "plan"
       ? planTask(options.project, options.fitToDuration === true)
       : `The storyboard is approved. Do not rewrite scenes. ${
-          shouldGenerateOneShot(options.project.targetDurationSeconds, options.project.scenes)
+          shouldGenerateOneShot(options.project.targetDurationSeconds, options.project.scenes, takeMaxSeconds(options.project))
             ? `Generate this ${options.project.targetDurationSeconds}s ${options.project.style} short in ONE Seedance 2.5 take covering every scene at 480p.`
-            : `Plan ${Math.ceil(options.project.targetDurationSeconds / 30)} generations of 30s covering all scenes for a ${options.project.targetDurationSeconds}s ${options.project.style} video at ${options.project.aspectRatio}, then generate every clip in order at 480p.`
+            : `Plan ${Math.ceil(options.project.targetDurationSeconds / takeMaxSeconds(options.project))} generations of up to ${takeMaxSeconds(options.project)}s covering all scenes for a ${options.project.targetDurationSeconds}s ${options.project.style} video at ${options.project.aspectRatio}, then generate every clip in order at 480p.`
         }`);
 
   let messages: SonnetMessage[] = [

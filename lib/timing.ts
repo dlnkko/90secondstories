@@ -375,16 +375,27 @@ export function scriptHasTimingFromContent(script: string, scenes: Scene[]): boo
 }
 
 export const SEEDANCE_MAX_SECONDS = 30;
+// HappyWan renders up to 45 seconds in one take. Song videos keep 30, because their song clips are cut at upload.
+export const HAPPYWAN_MAX_SECONDS = 45;
+
+/** The longest single generation this project's model can render. */
+export function takeMaxSeconds(project?: { videoModel?: string; song?: unknown }) {
+  return project?.videoModel === "happywan" && !project.song ? HAPPYWAN_MAX_SECONDS : SEEDANCE_MAX_SECONDS;
+}
 
 export function estimatedTotalSeconds(scenes: Array<Pick<Scene, "summary" | "dialogue" | "estimatedSeconds">>) {
   return scenes.reduce((sum, scene) => sum + (scene.estimatedSeconds || estimateSceneSeconds(scene)), 0);
 }
 
-export function shouldGenerateOneShot(targetSeconds?: number, scenes?: Array<Pick<Scene, "summary" | "dialogue" | "estimatedSeconds">>) {
+export function shouldGenerateOneShot(
+  targetSeconds?: number,
+  scenes?: Array<Pick<Scene, "summary" | "dialogue" | "estimatedSeconds">>,
+  maxSeconds = SEEDANCE_MAX_SECONDS,
+) {
   const target = Math.round(Number(targetSeconds));
-  if (Number.isFinite(target) && target > 0) return target <= SEEDANCE_MAX_SECONDS;
+  if (Number.isFinite(target) && target > 0) return target <= maxSeconds;
   const estimated = estimatedTotalSeconds(scenes || []);
-  return estimated > 0 && estimated <= SEEDANCE_MAX_SECONDS;
+  return estimated > 0 && estimated <= maxSeconds;
 }
 
 const EMPTY_SCENE_TEXT = /^(what happens(?: in this scene)?|where this is|n\/a|none|tbd|placeholder|unknown|\.+)?$/i;
@@ -854,27 +865,59 @@ export function groupConsecutiveTakes(scenes: Array<{ index: number; estimatedSe
   return parts;
 }
 
-/** The user's duration, exactly. A generation is only as long as the scenes inside it, up to 30 seconds. The generations add up to the length the user asked for. A scene is not stretched to fill a generation, and the next scene is not dropped to stay inside one. */
+/** The film in as few takes as the model allows, all the same length: 90 seconds on HappyWan is two takes of 45. Cuts fall between scenes, as near the even split as they can, and each take's scenes are then eased to fill it exactly. Changes seconds in place. */
+export function splitIntoEqualTakes(order: number[], seconds: Map<number, number>, targetSeconds: number, maxSeconds: number): SeedancePartPlan[] {
+  const count = Math.min(order.length, Math.ceil(targetSeconds / maxSeconds));
+  const sumOf = (indexes: number[]) => indexes.reduce((total, index) => total + (seconds.get(index) || 0), 0);
+  const total = sumOf(order);
+  const parts: SeedancePartPlan[] = [];
+  let from = 0;
+  for (let part = 1; part <= count; part += 1) {
+    const last = order.length - (count - part);
+    let to = last;
+    if (part < count) {
+      const goal = (total * part) / count;
+      const distance = (end: number) => Math.abs(sumOf(order.slice(0, end)) - goal);
+      to = from + 1;
+      while (to < last && distance(to + 1) <= distance(to)) to += 1;
+    }
+    const sceneIndexes = order.slice(from, to);
+    const duration = Math.round((targetSeconds * part) / count) - Math.round((targetSeconds * (part - 1)) / count);
+    const before = sumOf(sceneIndexes) || 1;
+    let left = duration * 10;
+    sceneIndexes.forEach((index, position) => {
+      const tenths = position === sceneIndexes.length - 1 ? left : Math.round(((seconds.get(index) || 0) / before) * duration * 10);
+      seconds.set(index, tenths / 10);
+      left -= tenths;
+    });
+    parts.push({ duration, sceneIndexes });
+    from = to;
+  }
+  return parts;
+}
+
+/** The user's duration, exactly. A generation is only as long as the scenes inside it, up to the model's longest take (30 seconds, 45 on HappyWan). The generations add up to the length the user asked for. A scene is not stretched to fill a generation, and the next scene is not dropped to stay inside one. */
 export function exactFilmParts(
   scenes: Array<{ index: number; estimatedSeconds: number; floor: number }>,
   targetSeconds: number,
+  maxSeconds = SEEDANCE_MAX_SECONDS,
 ): { parts: SeedancePartPlan[]; seconds: Map<number, number> } {
   const target = Math.max(4, Math.round(targetSeconds));
   const seconds = new Map<number, number>();
   const rawFloor = (index: number) => {
     const scene = scenes.find((item) => item.index === index);
-    return Math.min(SEEDANCE_MAX_SECONDS, Math.max(1, scene?.floor || 2));
+    return Math.min(maxSeconds, Math.max(1, scene?.floor || 2));
   };
   const floorSum = scenes.reduce((total, scene) => total + rawFloor(scene.index), 0);
   const floorScale = floorSum > target ? target / floorSum : 1;
   const floorOf = (index: number) => {
     const raw = rawFloor(index);
-    if (floorScale >= 1) return Math.min(SEEDANCE_MAX_SECONDS, Math.max(1, Math.round(raw * 10) / 10));
+    if (floorScale >= 1) return Math.min(maxSeconds, Math.max(1, Math.round(raw * 10) / 10));
     return Math.max(1, Math.round(raw * floorScale * 10) / 10);
   };
   for (const scene of scenes) {
     const floor = floorOf(scene.index);
-    seconds.set(scene.index, Math.min(SEEDANCE_MAX_SECONDS, Math.max(floor, Math.round(scene.estimatedSeconds || floor))));
+    seconds.set(scene.index, Math.min(maxSeconds, Math.max(floor, Math.round(scene.estimatedSeconds || floor))));
   }
   const sumOf = (indexes: number[]) => indexes.reduce((total, index) => total + (seconds.get(index) || 0), 0);
   const sum = () => sumOf(scenes.map((scene) => scene.index));
@@ -892,17 +935,17 @@ export function exactFilmParts(
     let left = missing;
     for (let step = 0; step < indexes.length && left > 0; step += 1) {
       const index = indexes[indexes.length - 1 - step];
-      const room = Math.min(SEEDANCE_MAX_SECONDS, (bases.get(index) || 0) + 8) - (seconds.get(index) || 0);
+      const room = Math.min(maxSeconds, (bases.get(index) || 0) + 8) - (seconds.get(index) || 0);
       const give = Math.min(left, Math.max(0, room));
       if (give <= 0) continue;
       seconds.set(index, (seconds.get(index) || 0) + give);
       left -= give;
     }
     let spins = 0;
-    while (left > 0 && indexes.length && spins < indexes.length * SEEDANCE_MAX_SECONDS) {
+    while (left > 0 && indexes.length && spins < indexes.length * maxSeconds) {
       const index = indexes[indexes.length - 1 - (spins % indexes.length)];
       const current = seconds.get(index) || 0;
-      if (current < SEEDANCE_MAX_SECONDS) {
+      if (current < maxSeconds) {
         seconds.set(index, current + 1);
         left -= 1;
       }
@@ -918,7 +961,7 @@ export function exactFilmParts(
   for (const scene of scenes) {
     const span = seconds.get(scene.index) || floorOf(scene.index);
     const current = groups[groups.length - 1];
-    if (current?.length && used + span > SEEDANCE_MAX_SECONDS) {
+    if (current?.length && used + span > maxSeconds) {
       groups.push([]);
       used = 0;
     }
@@ -929,7 +972,7 @@ export function exactFilmParts(
   for (let index = groups.length - 1; index > 0; index -= 1) {
     const span = sumOf(groups[index]);
     if (span >= 4) continue;
-    if (sumOf(groups[index - 1]) + span > SEEDANCE_MAX_SECONDS) continue;
+    if (sumOf(groups[index - 1]) + span > maxSeconds) continue;
     groups[index - 1].push(...groups[index]);
     groups.splice(index, 1);
   }
@@ -978,17 +1021,17 @@ export function dramaAdSpans(totalSeconds: number) {
   return { total, problem, use, after };
 }
 
-export function storyArc(totalSeconds: number) {
+export function storyArc(totalSeconds: number, maxSeconds = SEEDANCE_MAX_SECONDS) {
   const { total, problem, use, after } = dramaAdSpans(totalSeconds);
   const head =
-    total <= SEEDANCE_MAX_SECONDS
+    total <= maxSeconds
       ? `The film is ${total} seconds, in one generation.`
-      : `The film is ${total} seconds. A generation is at most 30 seconds and only as long as the scenes inside it. Generations can be 15, 25, or 5 seconds. Together they add up to ${total}. Do not stretch a scene so a generation reaches 30. If the next scene does not fit in the time left, it starts the next generation at its own length. Do not drop it.`;
+      : `The film is ${total} seconds. A generation is at most ${maxSeconds} seconds and only as long as the scenes inside it. Generations can be 15, 25, or 5 seconds. Together they add up to ${total}. Do not stretch a scene so a generation reaches ${maxSeconds}. If the next scene does not fit in the time left, it starts the next generation at its own length. Do not drop it.`;
   const moves =
     "Open on the problem already in motion. Do not add a calm introduction before it. A turn inside that problem makes it worse, or shows the cause was not what they thought. The story may visit more than one place when it takes them somewhere else. A later minute of the same situation stays in that place, on the same ground. Do not invent a second environment to mark that time. The solution is then used where someone would really use it. After that, the same life is shown improved, for long enough that the change is visible. Do not solve the story in the opening. Do not add a slogan or a health claim.";
   const clock = `Start from about ${problem}s for the problem, including the turn, about ${use}s for the solution being used, and about ${after}s after that so the change has time to land. Bend those lengths when this situation cannot hold them. A product handed over in the middle of an event that is already going keeps the problem as what the camera shows, puts the use inside that event, and lets the rest of the event, going better, be the ending. A story that can pause may use a longer spoken problem and a spoken landing. The ending still gets real time. It is still this story, not a tour of other days.`;
   const where =
-    "Those three stretches play in that order. A generation can hold more than one of them, and one stretch can continue into the next generation. The cut does not lengthen a scene and does not leave the next scene out. End on one continuous shot, long enough to see the change, at the length that shot needs. If someone can speak, that shot is where they say what changed. Do not end on a burst of cuts, and do not hold a shot just to fill 30 seconds.";
+    "Those three stretches play in that order. A generation can hold more than one of them, and one stretch can continue into the next generation. The cut does not lengthen a scene and does not leave the next scene out. End on one continuous shot, long enough to see the change, at the length that shot needs. If someone can speak, that shot is where they say what changed. Do not end on a burst of cuts, and do not hold a shot just to fill a generation.";
   return `${head} ${moves} ${clock} ${where} This shape is the same for Pixar, claymation, and realistic. The style changes the look of the picture, not the story.`;
 }
 

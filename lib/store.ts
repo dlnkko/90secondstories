@@ -96,6 +96,7 @@ export function normalizeProject(project: Project): Project {
   } else {
     delete project.recommendedDurationSeconds;
   }
+  project.videoModel = "happywan";
   project.durationPending = false;
   if (!project.workflowStep || project.workflowStep === "review") {
     project.workflowStep = project.workflowStep === "review" ? "cast" : inferWorkflowStep(project);

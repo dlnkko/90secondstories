@@ -23,12 +23,21 @@ function film(): Project {
   } as unknown as Project);
 }
 
-test("a 90 second story is planned whole, in clips of at most 30 seconds", () => {
-  const project = film();
-  planSeedanceBatches(project);
-  assert.equal(project.batches.reduce((sum, batch) => sum + batch.duration, 0), 90);
-  assert.ok(project.batches.every((batch) => batch.duration <= 30));
-  assert.deepEqual(project.batches.flatMap((batch) => batch.sceneIndexes), project.scenes.map((scene) => scene.index));
+test("a 90 second story is always two parts of 45 seconds, cut between scenes", () => {
+  const lengths = [[], [12, 14, 13, 15, 12, 14, 10], [30, 4, 4, 30, 4, 18], [3, 3, 3, 3, 3, 3, 40, 3, 3], [8, 7, 9, 6, 11, 5, 8, 9, 7, 6], [10, 10]];
+  for (const list of lengths) {
+    const project = film();
+    if (list.length) project.scenes = list.map((estimatedSeconds, index) => ({ ...project.scenes[index], estimatedSeconds }));
+    planSeedanceBatches(project);
+    assert.deepEqual(project.batches.map((batch) => batch.duration), [45, 45], list.join());
+    assert.deepEqual(project.batches.flatMap((batch) => batch.sceneIndexes), project.scenes.map((scene) => scene.index));
+    for (const batch of project.batches) {
+      const spans = batch.sceneIndexes.map((index) => project.scenes.find((scene) => scene.index === index)!.estimatedSeconds);
+      assert.ok(spans.every((span) => span >= 1), spans.join());
+      assert.equal(Math.round(spans.reduce((sum, span) => sum + span, 0) * 10), 450);
+      assert.ok(batch.videoPrompt.length < 20_000, String(batch.videoPrompt.length));
+    }
+  }
 });
 
 test("the video prompt has no product in it", () => {

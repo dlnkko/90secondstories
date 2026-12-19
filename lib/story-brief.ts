@@ -4,7 +4,7 @@ import { isJunkPlace, keepsPreviousPlace } from "./places";
 import { productUnderstandingBrief } from "./product-facts";
 import { SONNET_MODEL, sonnetText } from "./sonnet";
 import { saveProject } from "./store";
-import { storyArc } from "./timing";
+import { storyArc, takeMaxSeconds } from "./timing";
 import type { Project } from "./types";
 
 export const STORY_MODEL = SONNET_MODEL;
@@ -71,7 +71,7 @@ async function requestBrief(apiKey: string, project: Project, signal: AbortSigna
       messages: [
         {
           role: "user",
-          content: `Style: ${project.style}. Target: ${project.targetDurationSeconds || 15} seconds.\nTurn this input into AIM, ABOUT, PROBLEM, SOLUTION, and PICTURES.\n${storyArc(project.targetDurationSeconds || 15)}\n${project.song ? `Song take: ${songTake}. Stage each vague line for this take.\n` : project.storyMode === "automatic" ? "MODE: automatic. The user wrote a short concept, not a storyboard. You write the pictures. The film fills the target length.\n" : project.storyMode === "manual" ? "MODE: manual. The user wrote the pictures and the lines. The target length is the film. Fit those pictures and those spoken lines into it. Keep every spoken line. Shorten the pauses and the action so they fit that length. Do not drop a spoken line. A line marked VO, V.O., or Voiceover stays with that speaker. The voice is heard and that person's mouth stays closed. Do not invent a scene they did not write.\n" : ""}\n${productBlock(project)}SCRIPT:\n${script}`,
+          content: `Style: ${project.style}. Target: ${project.targetDurationSeconds || 15} seconds.\nTurn this input into AIM, ABOUT, PROBLEM, SOLUTION, and PICTURES.\n${storyArc(project.targetDurationSeconds || 15, takeMaxSeconds(project))}\n${project.song ? `Song take: ${songTake}. Stage each vague line for this take.\n` : project.storyMode === "automatic" ? "MODE: automatic. The user wrote a short concept, not a storyboard. You write the pictures. The film fills the target length.\n" : project.storyMode === "manual" ? "MODE: manual. The user wrote the pictures and the lines. The target length is the film. Fit those pictures and those spoken lines into it. Keep every spoken line. Shorten the pauses and the action so they fit that length. Do not drop a spoken line. A line marked VO, V.O., or Voiceover stays with that speaker. The voice is heard and that person's mouth stays closed. Do not invent a scene they did not write.\n" : ""}\n${productBlock(project)}SCRIPT:\n${script}`,
         },
       ],
     }),

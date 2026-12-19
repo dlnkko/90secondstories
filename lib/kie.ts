@@ -13,27 +13,11 @@ const OPENROUTER_BASE = "https://openrouter.ai/api/v1";
 const KIE_BASE = "https://api.kie.ai";
 const REVANA_BASE = "https://api.revana.si/v1";
 const KIE_TASK_PREFIX = "kie:";
-// Every Revana clip runs on Flash, never on the dearer Seedance 2.5.
-const REVANA_MODEL = "seedance-2.5-flash";
+// Every film is made with HappyWan (Alibaba Wan 4), not HappyWan Prime: up to 45 seconds a take.
+const REVANA_MODEL = "happywan";
+const HAPPYWAN_LIMITS = { seconds: 45, images: 50, videos: 10, audios: 10, prompt: 20000 };
+const HAPPYWAN_USD_PER_SECOND = 0.05;
 const REVANA_TASK_PREFIX = "revana:";
-const SEEDANCE_FAST_MODEL = "bytedance/seedance-2.0-fast";
-const KIE_SEEDANCE_MODEL = "bytedance/seedance-2-5";
-const KIE_SEEDANCE_FAST_MODEL = "bytedance/seedance-2-fast";
-const KIE_SEEDANCE_FLASH_MODEL = "bytedance/seedance-2-5-flash";
-// Seedance 2.5 Flash takes up to 10 images, 5 videos and 5 audio clips.
-const FLASH_LIMITS = { images: 10, videos: 5, audios: 5 };
-
-// A take that needs more references than Flash allows runs on Seedance 2.5, so no @tag in the prompt goes missing.
-function runsOnFlash(options: SeedanceRequest) {
-  if (!options.flash) return false;
-  const count = (list?: string[]) => (list || []).filter(Boolean).length;
-  return (
-    count(options.referenceImageUrls) <= FLASH_LIMITS.images &&
-    count(options.referenceVideoUrls) <= FLASH_LIMITS.videos &&
-    count(options.referenceAudioUrls) <= FLASH_LIMITS.audios
-  );
-}
-
 type OpenRouterJob = {
   id?: string;
   polling_url?: string;
@@ -276,7 +260,7 @@ export async function waitForTask(taskId: string, signal?: AbortSignal, kind: "i
     await abortableDelay(delay, signal);
     delay = Math.min(delay + 2000, kind === "video" ? 15000 : 8000);
   }
-  throw new Error(kind === "video" ? "Timed out waiting for Seedance 2.5." : "Timed out waiting for GPT Image 2.5 Flare.");
+  throw new Error(kind === "video" ? "Timed out waiting for HappyWan." : "Timed out waiting for GPT Image 2.5 Flare.");
 }
 
 async function waitForKieTask(taskId: string, signal?: AbortSignal, kind: "image" | "video" = "video") {
@@ -303,7 +287,7 @@ async function waitForKieTask(taskId: string, signal?: AbortSignal, kind: "image
     await abortableDelay(delay, signal);
     delay = Math.min(delay + 2000, kind === "video" ? 15000 : 8000);
   }
-  throw new Error(kind === "video" ? "Timed out waiting for Seedance 2.5." : "Timed out waiting for the image.");
+  throw new Error(kind === "video" ? "Timed out waiting for HappyWan." : "Timed out waiting for the image.");
 }
 
 export async function uploadKieFile(publicPath: string, signal?: AbortSignal) {
@@ -332,8 +316,6 @@ type SeedanceRequest = {
   generateAudio?: boolean;
   resolution?: "480p" | "720p" | "1080p";
   model?: "bytedance/seedance-2.5" | "bytedance/seedance-2.0-fast";
-  // Run on Seedance 2.5 Flash when the take's references fit.
-  flash?: boolean;
   provider?: "openrouter" | "kie";
   seed?: number;
   abortSignal?: AbortSignal;
@@ -358,26 +340,27 @@ async function waitForRevanaTask(taskId: string, signal?: AbortSignal) {
     await abortableDelay(delay, signal);
     delay = Math.min(delay + 2000, 15000);
   }
-  throw new Error("Timed out waiting for Seedance 2.5.");
+  throw new Error("Timed out waiting for HappyWan.");
 }
 
-async function submitRevanaSeedance(options: SeedanceRequest) {
+async function submitRevanaHappyWan(options: SeedanceRequest) {
   const existing = options.existingTaskId?.trim() || "";
   if (existing && existing !== "pending" && isRevanaTask(existing)) return existing;
   throwIfAborted(options.abortSignal);
-  const duration = Math.min(30, Math.max(4, Math.round(options.duration && options.duration > 0 ? options.duration : 8)));
+  const duration = Math.min(HAPPYWAN_LIMITS.seconds, Math.max(4, Math.round(options.duration && options.duration > 0 ? options.duration : 8)));
   const aspectRatio =
     options.aspectRatio === "adaptive" ? "adaptive" : options.aspectRatio === "9:16" ? "9:16" : options.aspectRatio === "1:1" ? "1:1" : "16:9";
-  if ((options.referenceImageUrls || []).filter(Boolean).length > FLASH_LIMITS.images) console.warn("more reference images than Seedance 2.5 Flash takes");
-  const images = (options.referenceImageUrls || []).filter(Boolean).slice(0, FLASH_LIMITS.images);
-  const videos = (options.referenceVideoUrls || []).filter(Boolean).slice(-1);
-  const audios = (options.referenceAudioUrls || []).filter(Boolean).slice(0, FLASH_LIMITS.audios);
+  const images = (options.referenceImageUrls || []).filter(Boolean).slice(0, HAPPYWAN_LIMITS.images);
+  const videos = (options.referenceVideoUrls || []).filter(Boolean).slice(0, HAPPYWAN_LIMITS.videos);
+  const audios = (options.referenceAudioUrls || []).filter(Boolean).slice(0, HAPPYWAN_LIMITS.audios);
+  // HappyWan names its references Image1, Video1, Audio1, without the @ Seedance uses.
   const prompt = options.prompt
+    .replace(/@(Image|Video|Audio)(\d+)/g, "$1$2")
     .replace(/,?\s*the same moment played again if it was under 3 seconds\.?/gi, "")
-    .replace(/[^\S\n]{2,}/g, " ")
-    .slice(0, 30000);
+    .replace(/[^\S\n]{2,}/g, " ");
+  if (prompt.length > HAPPYWAN_LIMITS.prompt) console.warn("prompt cut to fit HappyWan", prompt.length);
   const input: Record<string, unknown> = {
-    prompt,
+    prompt: prompt.slice(0, HAPPYWAN_LIMITS.prompt),
     resolution: "480p",
     duration,
     aspect_ratio: aspectRatio,
@@ -386,8 +369,9 @@ async function submitRevanaSeedance(options: SeedanceRequest) {
   if (images.length) input.image_urls = images;
   if (videos.length) input.video_urls = videos;
   if (audios.length) input.audio_urls = audios;
-  const listed = duration * (videos.length ? 0.06 : 0.09);
-  const maxCost = Math.max(0.5, Number(((listed + videos.length * 30 * 0.06) * 1.5).toFixed(2)));
+  // Reference clips may be billed as seconds too, 45 of them at most.
+  const listed = (duration + (videos.length ? 45 : 0)) * HAPPYWAN_USD_PER_SECOND;
+  const maxCost = Math.max(0.5, Number((listed * 1.2).toFixed(2)));
   const body = JSON.stringify({ model: REVANA_MODEL, input, max_cost_usd: maxCost });
   const idempotency = randomUUID();
   let response: Response | null = null;
@@ -412,7 +396,7 @@ async function submitRevanaSeedance(options: SeedanceRequest) {
   }
   const json = (await response!.json().catch(() => ({}))) as RevanaGen;
   const created = json.id?.trim() || "";
-  if (!response!.ok || !created) throw new Error(revanaMessage(json, `Revana Seedance create failed (${response!.status})`));
+  if (!response!.ok || !created) throw new Error(revanaMessage(json, `Revana HappyWan create failed (${response!.status})`));
   const taskId = `${REVANA_TASK_PREFIX}${created}`;
   await options.onTaskCreated?.(taskId);
   return taskId;
@@ -421,59 +405,8 @@ async function submitRevanaSeedance(options: SeedanceRequest) {
 export async function submitSeedance25ReferenceVideo(options: SeedanceRequest) {
   const existing = options.existingTaskId?.trim() || "";
   if (existing && existing !== "pending" && (isRevanaTask(existing) || !isKieTask(existing))) return existing;
-  if (videoProvider() === "revana") return submitRevanaSeedance(options);
-  return submitKieSeedance(options);
-}
-
-async function submitKieSeedance(options: SeedanceRequest) {
-  const existing = options.existingTaskId?.trim() || "";
-  if (existing && existing !== "pending") return isKieTask(existing) ? existing : `${KIE_TASK_PREFIX}${existing}`;
-  throwIfAborted(options.abortSignal);
-  const fast = options.model === SEEDANCE_FAST_MODEL;
-  const flash = !fast && runsOnFlash(options);
-  const durationCap = fast ? 15 : 30;
-  const duration = options.duration === -1 ? -1 : Math.min(durationCap, Math.max(4, Math.round(options.duration || 8)));
-  const aspectRatio =
-    options.aspectRatio === "adaptive" ? "adaptive" : options.aspectRatio === "9:16" ? "9:16" : options.aspectRatio === "1:1" ? "1:1" : "16:9";
-  const images = (options.referenceImageUrls || []).filter(Boolean).slice(0, fast ? 9 : 30);
-  const videos = (options.referenceVideoUrls || []).filter(Boolean).slice(0, fast ? 3 : 10);
-  const audios = (options.referenceAudioUrls || []).filter(Boolean).slice(0, fast ? 3 : 10);
-  const resolution = fast && options.resolution === "1080p" ? "720p" : options.resolution || "480p";
-  const input: Record<string, unknown> = {
-    prompt: options.prompt.replace(/,?\s*the same moment played again if it was under 3 seconds\.?/gi, "").replace(/[^\S\n]{2,}/g, " "),
-    generate_audio: options.generateAudio !== false,
-    resolution,
-    aspect_ratio: aspectRatio,
-    duration,
-  };
-  if (!fast) input.output_format = "mp4";
-  if (images.length) input.reference_image_urls = images;
-  if (videos.length) input.reference_video_urls = videos;
-  if (audios.length) {
-    input.reference_audio_urls = audios;
-    // Voiceover keeps the file silent here and the original slice is muxed on later.
-    // Lipsync has to generate @Audio1 so the mouth follows that song.
-    input.generate_audio = options.generateAudio === true;
-  }
-  const timeout = AbortSignal.timeout(SUBMIT_TIMEOUT_MS);
-  const signal = options.abortSignal ? AbortSignal.any([options.abortSignal, timeout]) : timeout;
-  const response = await fetch(`${KIE_BASE}/api/v1/jobs/createTask`, {
-    method: "POST",
-    headers: kieHeaders(),
-    signal,
-    body: JSON.stringify({
-      model: fast ? KIE_SEEDANCE_FAST_MODEL : flash ? KIE_SEEDANCE_FLASH_MODEL : KIE_SEEDANCE_MODEL,
-      input,
-    }),
-  });
-  const json = (await response.json().catch(() => ({}))) as KieRecord;
-  const created = json.data?.taskId?.trim() || "";
-  if (!response.ok || json.code !== 200 || !created) {
-    throw new Error(json.msg || `KIE Seedance create failed (${response.status})`);
-  }
-  const taskId = `${KIE_TASK_PREFIX}${created}`;
-  await options.onTaskCreated?.(taskId);
-  return taskId;
+  if (videoProvider() === "revana") return submitRevanaHappyWan(options);
+  throw new Error("HappyWan runs on Revana here. Set VIDEO_PROVIDER to revana.");
 }
 
 export async function generateSeedance25ReferenceVideo(options: SeedanceRequest) {

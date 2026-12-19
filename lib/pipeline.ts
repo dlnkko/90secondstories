@@ -20,7 +20,7 @@ import { assignCharacterSourcePhotos, dropUnscriptedDialogue, isUnseenVoice, par
 import { abortableDelay, isAbortError, throwIfAborted } from "./abort";
 import { uploadFalBuffer } from "./fal";
 import { characterAnchorPrompt, characterLookFromPhotoPrompt, characterLookPrompt, characterLookRevisionPrompt, labeledReferencePrompt, locationPlatePrompt, openingFrameCharacters, packedScenePrompt, sceneFramePrompt, type PromptRef } from "./style";
-import { clockBeatSeconds, exactFilmParts, fitPartsToBudget, fitSpokenScenes, packScenesIntoParts, sceneDurationFloor, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot } from "./timing";
+import { clockBeatSeconds, exactFilmParts, fitPartsToBudget, fitSpokenScenes, packScenesIntoParts, sceneDurationFloor, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot, splitIntoEqualTakes, takeMaxSeconds } from "./timing";
 import { ensureSongWords, expandSongScenes } from "./song";
 import type { Batch, Character, Project, ReferenceAsset } from "./types";
 
@@ -546,7 +546,7 @@ function savedVoiceRefs(batch?: Batch) {
 }
 
 function laterPartMustHaveVideo(project: Project, batch: Batch) {
-  if (batch.faceRefsDropped || shouldGenerateOneShot(project.targetDurationSeconds, project.scenes)) return false;
+  if (batch.faceRefsDropped || shouldGenerateOneShot(project.targetDurationSeconds, project.scenes, takeMaxSeconds(project))) return false;
   const previous = previousStoryBatch(project, batch);
   return Boolean(previous && durableVideoSrc(previous) && realisticProseCast(project));
 }
@@ -1600,7 +1600,7 @@ async function proseReferenceImages(project: Project, sceneIndexes: number[], ab
 async function collectRealisticReferences(project: Project, batch: Batch, abortSignal?: AbortSignal) {
   if (realisticProseCast(project)) {
     const imageEntries = await proseReferenceImages(project, batch.sceneIndexes, abortSignal);
-    if (shouldGenerateOneShot(project.targetDurationSeconds, project.scenes)) {
+    if (shouldGenerateOneShot(project.targetDurationSeconds, project.scenes, takeMaxSeconds(project))) {
       return { imageEntries, videoEntries: [] as PromptRef[] };
     }
     const speakers = await speakerVideoRefs(project, batch, abortSignal);
@@ -1628,7 +1628,7 @@ async function collectRealisticReferences(project: Project, batch: Batch, abortS
     imageEntries.push(...rest.slice(0, Math.max(0, 30 - products.length)), ...products);
   }
   if (imageEntries.length > 30) imageEntries.length = 30;
-  if (shouldGenerateOneShot(project.targetDurationSeconds, project.scenes)) {
+  if (shouldGenerateOneShot(project.targetDurationSeconds, project.scenes, takeMaxSeconds(project))) {
     return { imageEntries, videoEntries: [] as PromptRef[] };
   }
   const tail = batch.faceRefsDropped ? undefined : await previousTailRef(project, batch, abortSignal);
@@ -1714,14 +1714,13 @@ async function collectLongformReferences(project: Project, batch: Batch, abortSi
   await ensureCarriedProducts(project, imageEntries, batch.sceneIndexes, abortSignal);
   dropUnusedPackshots(project, imageEntries, batch.sceneIndexes);
   const videoEntries = await stableCharacterVideos(project, abortSignal);
-  // Seedance 2.5 Flash takes one reference clip. The previous ending wins: it carries the picture and the voices.
   const tail = batch.faceRefsDropped ? undefined : await previousTailRef(project, batch, abortSignal);
-  return { imageEntries, videoEntries: tail ? [tail] : videoEntries.slice(0, 1) };
+  return { imageEntries, videoEntries: tail ? [...videoEntries.slice(0, MAX_ANCHOR_VIDEOS - 1), tail] : videoEntries.slice(0, MAX_ANCHOR_VIDEOS) };
 }
 
 async function collectReferences(project: Project, batch: Batch, abortSignal?: AbortSignal) {
   if (project.style === "realistic") return collectRealisticReferences(project, batch, abortSignal);
-  if (!shouldGenerateOneShot(project.targetDurationSeconds, project.scenes)) {
+  if (!shouldGenerateOneShot(project.targetDurationSeconds, project.scenes, takeMaxSeconds(project))) {
     return collectLongformReferences(project, batch, abortSignal);
   }
   const imageEntries = await stableImageEntries(project, abortSignal);
@@ -1807,7 +1806,11 @@ export function planSeedanceBatches(project: Project) {
           floor: Math.min(sceneDurationFloor(scene), Math.max(1, scene.estimatedSeconds || 2)),
         })),
         target,
+        takeMaxSeconds(project),
       );
+  if (packed && project.videoModel === "happywan") {
+    packed.parts = splitIntoEqualTakes(project.scenes.map((scene) => scene.index), packed.seconds, target, takeMaxSeconds(project));
+  }
   if (packed) {
     project.scenes.forEach((scene) => {
       const next = packed.seconds.get(scene.index);
@@ -1839,7 +1842,7 @@ export function planSeedanceBatches(project: Project) {
     const scenes = sceneIndexes
       .map((sceneIndex) => project.scenes.find((scene) => scene.index === sceneIndex))
       .filter((scene): scene is Project["scenes"][number] => Boolean(scene));
-    const fitted = project.song ? part.duration : Math.min(30, Math.max(4, Math.round(part.duration)));
+    const fitted = project.song ? part.duration : Math.min(takeMaxSeconds(project), Math.max(4, Math.round(part.duration)));
     const prior = previous.find(
       (batch) =>
         sameSceneList(batch.sceneIndexes, sceneIndexes) &&
@@ -1954,7 +1957,6 @@ async function submitStoryBatch(project: Project, batch: Batch, onStatus: Status
     generateAudio: project.song ? project.song.performance === "lipsync" : true,
     resolution: "480p",
     provider: "kie",
-    flash: project.videoModel === "seedance-2.5-flash",
     seed: projectSeed(project),
     onTaskCreated: async (id) => {
       batch.kieVideoTaskId = id;
@@ -2053,10 +2055,10 @@ async function runGenerateBatchVideo(
   const foundBatch = project.batches.find((item) => item.index === batchIndex);
   if (!foundBatch) throw new Error(`Batch ${batchIndex} does not exist.`);
   const batch: Batch = foundBatch;
-  if (shouldGenerateOneShot(project.targetDurationSeconds, project.scenes)) {
-    batch.duration = clampClipDuration(project.targetDurationSeconds, batch.duration || 8);
+  if (shouldGenerateOneShot(project.targetDurationSeconds, project.scenes, takeMaxSeconds(project))) {
+    batch.duration = clampClipDuration(project.targetDurationSeconds, batch.duration || 8, takeMaxSeconds(project));
   } else {
-    batch.duration = clampClipDuration(batch.duration, 8);
+    batch.duration = clampClipDuration(batch.duration, 8, takeMaxSeconds(project));
   }
 
   const prompt = packedScenePrompt(project, batch.sceneIndexes, batch.videoPrompt, batch.duration);
@@ -2144,7 +2146,6 @@ async function runGenerateBatchVideo(
       generateAudio: project.song ? project.song.performance === "lipsync" : true,
       provider: "kie",
       resolution: "480p",
-      flash: project.videoModel === "seedance-2.5-flash",
       seed: projectSeed(project),
       existingTaskId: batch.kieVideoTaskId !== "pending" ? batch.kieVideoTaskId : undefined,
       onTaskCreated: async (taskId) => {

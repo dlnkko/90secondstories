@@ -12,10 +12,10 @@ export function slugify(value: string) {
   return slug || "character";
 }
 
-export function clampClipDuration(seconds: unknown, fallback = 8) {
+export function clampClipDuration(seconds: unknown, fallback = 8, maxSeconds = 30) {
   const value = Math.round(Number(seconds));
   if (!Number.isFinite(value)) return fallback;
-  return Math.min(30, Math.max(4, value));
+  return Math.min(maxSeconds, Math.max(4, value));
 }
 
 export const TOTAL_DURATION_MIN = 15;
