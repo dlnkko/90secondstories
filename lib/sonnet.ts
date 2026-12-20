@@ -16,12 +16,12 @@ export type SonnetMessage = {
 };
 
 function headers(apiKey: string) {
-  const workspaceId = process.env.ANTHROPIC_WORKSPACE_ID?.trim() || "wrkspc_0129j5LedZdN7uikpR2QLKMc";
+  const workspaceId = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
   return {
     "content-type": "application/json",
     "x-api-key": apiKey,
     "anthropic-version": "2023-06-01",
-    "anthropic-workspace-id": workspaceId,
+    ...(workspaceId ? { "anthropic-workspace-id": workspaceId } : {}),
   };
 }
 
