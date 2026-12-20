@@ -13,4 +13,4 @@
 
 :root { color-scheme: light; }
 body { background: var(--color-backdrop); color: var(--color-ink); }
-:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus, var(--color-ink)); outline-offset: 2px; }

@@ -112,7 +112,7 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
     <>
       <h1 className="font-display text-4xl leading-tight">{ready ? "Your film is ready." : "Your film is being made."}</h1>
       <p className="mt-4 text-lg">
-        {ready ? "We deliver it by email." : "It usually takes 10 to 15 minutes. We deliver it by email."}
+        {ready ? "We deliver it by email." : "It takes less than 30 minutes. We deliver it by email."}
       </p>
       {story.emailSaved ? (
         <p role="status" className="mt-8 text-lg">We&apos;ll email it to you the moment it&apos;s ready. You can close this page.</p>

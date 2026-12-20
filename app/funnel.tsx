@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SampleFilm, Sales } from "./sales";
 
 // Prototype. The answers stay in this browser: nothing is uploaded, generated or charged yet.
 
@@ -40,6 +41,8 @@ export function Funnel() {
   const [style, setStyle] = useState<Style | "">("");
   const heading = useRef<HTMLHeadingElement>(null);
   const storyBox = useRef<HTMLTextAreaElement>(null);
+  const heroForm = useRef<HTMLFormElement>(null);
+  const [pastForm, setPastForm] = useState(false);
   const name = STEPS[step];
 
   // The phone's back gesture goes to the previous question, not out of the page.
@@ -52,6 +55,14 @@ export function Funnel() {
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
+
+  // Once the story box has scrolled away, a bar keeps the way back to it in reach.
+  useEffect(() => {
+    if (step || !heroForm.current) return;
+    const watch = new IntersectionObserver(([entry]) => setPastForm(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    watch.observe(heroForm.current);
+    return () => watch.disconnect();
+  }, [step]);
 
   useEffect(() => {
     if (!step) return;
@@ -100,17 +111,23 @@ export function Funnel() {
     });
   }
 
+  function toStory() {
+    storyBox.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+
   const alert = error && <p role="alert" className="mt-4 font-semibold text-balloon-dark">{error}</p>;
   const cast = people.filter((person) => person.name.trim());
   const first = cast[0]?.name.trim() || "anyone";
 
   if (name === "story") {
     return (
-      <main className="mx-auto grid min-h-dvh max-w-6xl items-center gap-10 px-5 py-8 md:grid-cols-[1.25fr_1fr] md:px-10">
-        <form onSubmit={submit} noValidate>
+      <main>
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-6 pb-16 md:min-h-dvh md:grid-cols-[1.35fr_1fr] md:gap-16 md:px-10 md:py-8">
+        <form ref={heroForm} onSubmit={submit} noValidate>
           <p className="font-semibold">90 Second Stories</p>
           <h1 className="mt-6 font-display text-[2.5rem] leading-[1.08] text-balance md:text-6xl">The best stories of your life were never filmed.</h1>
-          <p className="mt-4 text-lg">Tell us one. We&apos;ll make it a 90-second animated film starring the people who were there.</p>
+          <p className="mt-4 text-lg">Tell us one. We&apos;ll make it a 90-second animated film, starring the people who were there.</p>
           <label htmlFor="story" className="mt-7 block text-lg font-semibold">What happened?</label>
           <textarea
             id="story"
@@ -133,13 +150,20 @@ export function Funnel() {
             </div>
           )}
           {alert}
-          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <button type="submit" className={`${primary} w-full sm:w-auto`}>{editing ? "Save my story" : "Start my film"}</button>
-            <p>See your characters first. The film is $39.</p>
-          </div>
+          <button type="submit" className={`${primary} mt-5 w-full sm:w-auto sm:px-12`}>{editing ? "Save my story" : "Start my film"}</button>
+          <p className="mt-3">See your characters free. One payment of $39, ready in under 30 minutes. Don&apos;t like your film? Money back.</p>
         </form>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/samples/3d-girl.webp" alt="A 3D animated girl in a yellow sweater holding a red balloon" className="aspect-[4/5] w-full rounded-lg object-cover object-top" />
+        <SampleFilm />
+        </div>
+        <Sales onStart={toStory} />
+        {pastForm && (
+          <div className="fixed inset-x-0 bottom-0 border-t border-line bg-white">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3 md:px-10">
+              <p className="leading-snug"><strong>$39, once.</strong> Money back if you don&apos;t like it.</p>
+              <button type="button" onClick={toStory} className="min-h-12 shrink-0 rounded-lg bg-balloon px-5 font-semibold text-white hover:bg-balloon-dark">Start my film</button>
+            </div>
+          </div>
+        )}
       </main>
     );
   }
