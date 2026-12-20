@@ -4,7 +4,7 @@ import { clipVideoBuffer, concatVideoBuffers, cutVoiceClip, replaceVideoAudio, t
 import { charactersPresent, continuityFlags, projectSeed } from "./continuity";
 import { assignScenePlaces, isJunkPlace, placeLabel, richerPlaceName, samePlace } from "./places";
 import { refineSeedancePrompt } from "./astra-prompt";
-import { generateGptImage25Flare, generateSeedance25ReferenceVideo, peekKieTask, submitSeedance25ReferenceVideo, uploadKieFile, waitForTask } from "./kie";
+import { generateImage, generateSeedance25ReferenceVideo, peekKieTask, submitSeedance25ReferenceVideo, uploadKieFile, waitForTask } from "./kie";
 import { clampClipDuration, clampTotalDuration, createId, nowIso, slugify, normalizeAspectRatio } from "./ids";
 import { ensureArchivedVideo, getProject, saveProject } from "./store";
 import { batchAwaitingVideo, durableVideoSrc, projectDeliveredSrc, realKieVideoTaskId, storeFailureShouldRegenerate, storyBatchNeedsSubmit } from "./video-jobs";
@@ -18,7 +18,7 @@ import { ensureProductScenes, ensureScenePlaces } from "./story-brief";
 import { applyScriptLooks } from "./cast-roster";
 import { assignCharacterSourcePhotos, dropUnscriptedDialogue, isUnseenVoice, partNeedsPackshot, promptReadyReferences, refineStoryLeads, sceneRequiresAsset } from "./refs";
 import { abortableDelay, isAbortError, throwIfAborted } from "./abort";
-import { uploadFalBuffer } from "./fal";
+import { uploadToRevana } from "./revana-files";
 import { characterAnchorPrompt, characterLookFromPhotoPrompt, characterLookPrompt, characterLookRevisionPrompt, labeledReferencePrompt, locationPlatePrompt, openingFrameCharacters, packedScenePrompt, sceneFramePrompt, type PromptRef } from "./style";
 import { clockBeatSeconds, exactFilmParts, fitPartsToBudget, fitSpokenScenes, packScenesIntoParts, sceneDurationFloor, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot, splitIntoEqualTakes, takeMaxSeconds } from "./timing";
 import { ensureSongWords, expandSongScenes } from "./song";
@@ -38,7 +38,9 @@ async function persistImage(project: Project, remoteUrl: string, parts: string[]
   withExt[withExt.length - 1] = last.endsWith(ext) ? last : `${last}${ext}`;
   try {
     return await downloadToPublic(remoteUrl, withExt, project);
-  } catch {
+  } catch (error) {
+    // Revana's own link needs our key, so a browser could never show it.
+    if (isOpenRouterContent(remoteUrl)) throw error;
     return {
       fileName: withExt.at(-1) || "image.png",
       publicPath: remoteUrl,
@@ -67,7 +69,7 @@ function isOpenRouterContent(value?: string) {
 async function publicVideoUrl(url: string) {
   if (!isOpenRouterContent(url)) return url;
   const buffer = await readPublicFile(url);
-  return uploadFalBuffer(buffer, "clip.mp4", "video/mp4");
+  return uploadToRevana(buffer, "clip.mp4", "video/mp4");
 }
 
 async function resolveUploadUrl(remoteUrl?: string, publicPath?: string, abortSignal?: AbortSignal) {
@@ -1109,7 +1111,7 @@ async function ensureLocationPlates(project: Project, onStatus: StatusFn, abortS
       const photo = place.photo
         ? await resolveUploadUrl(place.photo.originalRemoteUrl, place.photo.originalPublicPath, abortSignal)
         : "";
-      const remoteUrl = await generateGptImage25Flare({
+      const remoteUrl = await generateImage({
         prompt: locationPlatePrompt(place.name, project.style, Boolean(photo)),
         aspectRatio: project.aspectRatio,
         resolution: "2K",
@@ -1174,28 +1176,23 @@ async function createCharacterLook(
     inputUrls.push(url);
   }
   const fromPhoto = Boolean(!revisionNotes && photo && inputUrls.length);
-  const remoteUrl = await generateGptImage25Flare({
+  const remoteUrl = await generateImage({
     prompt: revisionNotes
       ? characterLookRevisionPrompt(character, project.style, revisionNotes)
       : fromPhoto
         ? characterLookFromPhotoPrompt(character, project.style, photo?.lookNotes || "")
         : characterLookPrompt(character, project.style, project.scriptText || ""),
     aspectRatio: "1:1",
-    resolution: "2K",
+    resolution: "1K",
     inputUrls,
     abortSignal,
   });
-  if (!remoteUrl) throw new Error(`Fal did not return a look for ${character.name}.`);
-  let saved;
-  try {
-    saved = await persistImage(project, remoteUrl, [
-      project.id,
-      "characters",
-      `${character.slug}-look-${Date.now()}-${createId("look")}`,
-    ]);
-  } catch {
-    saved = { fileName: `${character.slug}-look.png`, publicPath: remoteUrl, absolute: remoteUrl };
-  }
+  if (!remoteUrl) throw new Error(`No look came back for ${character.name}.`);
+  const saved = await persistImage(project, remoteUrl, [
+    project.id,
+    "characters",
+    `${character.slug}-look-${Date.now()}-${createId("look")}`,
+  ]);
   return {
     fileName: saved.fileName,
     publicPath: saved.publicPath || remoteUrl,
@@ -1366,7 +1363,7 @@ export async function generateBatchFrame(project: Project, batchIndex: number, o
     const inputUrls = await collectFrameInputs(project, batch, abortSignal);
     onStatus(`Generating the first frame of scene ${batch.sceneIndexes.length ? Math.min(...batch.sceneIndexes) : 1}…`);
     throwIfAborted(abortSignal);
-    const remoteUrl = await generateGptImage25Flare({
+    const remoteUrl = await generateImage({
       prompt: sceneFramePrompt(project, batch),
       aspectRatio: normalizeAspectRatio(project.aspectRatio),
       resolution: "2K",

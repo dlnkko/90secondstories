@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1140.0",
-    "@fal-ai/client": "^1.10.1",
     "@supabase/supabase-js": "^2.116.0",
     "@whop/sdk": "^2.0.0",
     "ffmpeg-static": "^5.3.0",
@@ -31,8 +30,8 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
-    "tsx": "^4.21.0",
     "tailwindcss": "^4",
+    "tsx": "^4.21.0",
     "typescript": "^5"
   },
   "allowScripts": {

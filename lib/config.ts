@@ -5,7 +5,6 @@ export type Secrets = {
   openaiApiKey: string;
   openaiModel: string;
   kieApiKey: string;
-  falKey: string;
   openrouterApiKey: string;
   firecrawlApiKey: string;
   geminiApiKey: string;
@@ -32,7 +31,6 @@ export function getSecrets(): Secrets {
     openaiApiKey: process.env.OPENAI_API_KEY || file.openaiApiKey || "",
     openaiModel: TEXT_MODEL,
     kieApiKey: process.env.KIE_API_KEY || file.kieApiKey || "",
-    falKey: process.env.FAL_KEY || file.falKey || "",
     openrouterApiKey: process.env.OPENROUTER_API_KEY || file.openrouterApiKey || "",
     firecrawlApiKey: process.env.FIRECRAWL_API_KEY || file.firecrawlApiKey || "",
     geminiApiKey: process.env.GEMINI_API_KEY || file.geminiApiKey || "",
@@ -59,14 +57,12 @@ export function providerStatus() {
   return {
     openai: Boolean(secrets.openaiApiKey),
     kie: Boolean(secrets.kieApiKey),
-    fal: Boolean(secrets.falKey),
     openrouter: Boolean(secrets.openrouterApiKey),
     firecrawl: Boolean(secrets.firecrawlApiKey),
     gemini: Boolean(secrets.geminiApiKey),
     model: secrets.openaiModel,
     openaiMasked: maskSecret(secrets.openaiApiKey),
     kieMasked: maskSecret(secrets.kieApiKey),
-    falMasked: maskSecret(secrets.falKey),
     openrouterMasked: maskSecret(secrets.openrouterApiKey),
     firecrawlMasked: maskSecret(secrets.firecrawlApiKey),
     geminiMasked: maskSecret(secrets.geminiApiKey),

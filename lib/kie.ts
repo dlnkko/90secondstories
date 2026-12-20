@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { getSecrets } from "./config";
 import { CANONICAL_ORIGIN } from "./site";
 import { abortableDelay, isAbortError, throwIfAborted } from "./abort";
-import { generateGptImage25Flare as generateFalGptImage25Flare, uploadLocalPublicPath } from "./fal";
+import { mimeFromName, readPublicFile } from "./assets";
+import { uploadToRevana } from "./revana-files";
 import { currentVideoAccount, videoProvider, withVideoAccount } from "./video-account";
 
 export function withUserKieKey<T>(apiKey: string, run: () => Promise<T>) {
@@ -260,7 +261,7 @@ export async function waitForTask(taskId: string, signal?: AbortSignal, kind: "i
     await abortableDelay(delay, signal);
     delay = Math.min(delay + 2000, kind === "video" ? 15000 : 8000);
   }
-  throw new Error(kind === "video" ? "Timed out waiting for HappyWan." : "Timed out waiting for GPT Image 2.5 Flare.");
+  throw new Error(kind === "video" ? "Timed out waiting for HappyWan." : "Timed out waiting for the image.");
 }
 
 async function waitForKieTask(taskId: string, signal?: AbortSignal, kind: "image" | "video" = "video") {
@@ -293,17 +294,31 @@ async function waitForKieTask(taskId: string, signal?: AbortSignal, kind: "image
 export async function uploadKieFile(publicPath: string, signal?: AbortSignal) {
   throwIfAborted(signal);
   if (/^https?:\/\//i.test(publicPath)) return publicPath;
-  return uploadLocalPublicPath(publicPath);
+  const name = publicPath.split("/").pop() || "asset.bin";
+  return uploadToRevana(await readPublicFile(publicPath), name, mimeFromName(name));
 }
 
-export async function generateGptImage25Flare(options: {
+// Nano Banana 3 draws every character, from a photo or from words alone.
+const IMAGE_MODEL = "nano-banana-3";
+const IMAGE_MAX_INPUTS = 14;
+const IMAGE_MAX_USD = 0.1;
+
+export async function generateImage(options: {
   prompt: string;
   aspectRatio?: string;
   resolution?: "1K" | "2K" | "4K";
   inputUrls?: string[];
   abortSignal?: AbortSignal;
 }) {
-  return generateFalGptImage25Flare(options);
+  const input: Record<string, unknown> = {
+    prompt: options.prompt.slice(0, 30000),
+    resolution: options.resolution || "2K",
+    aspect_ratio: options.aspectRatio === "9:16" || options.aspectRatio === "1:1" ? options.aspectRatio : "16:9",
+  };
+  const photos = (options.inputUrls || []).filter(Boolean).slice(0, IMAGE_MAX_INPUTS);
+  if (photos.length) input.image_urls = photos;
+  const id = await createRevanaGeneration({ model: IMAGE_MODEL, input, max_cost_usd: IMAGE_MAX_USD }, options.abortSignal);
+  return waitForRevanaTask(`${REVANA_TASK_PREFIX}${id}`, options.abortSignal, "image");
 }
 
 type SeedanceRequest = {
@@ -323,16 +338,16 @@ type SeedanceRequest = {
   onTaskCreated?: (taskId: string) => void | Promise<void>;
 };
 
-async function waitForRevanaTask(taskId: string, signal?: AbortSignal) {
+async function waitForRevanaTask(taskId: string, signal?: AbortSignal, kind: "image" | "video" = "video") {
   const started = Date.now();
-  let delay = 4000;
-  const limit = 20 * 60 * 1000;
+  let delay = kind === "image" ? 2000 : 4000;
+  const limit = kind === "image" ? 4 * 60 * 1000 : 20 * 60 * 1000;
   while (Date.now() - started < limit) {
     throwIfAborted(signal);
     try {
       const job = await readRevanaTask(taskId, signal);
       if (isFinished(job.status)) return revanaContentUrl(job.id || rawRevanaTask(taskId));
-      if (isFailed(job.status)) throw new Error(revanaMessage(job, "Video generation failed."));
+      if (isFailed(job.status)) throw new Error(`${kind} generation failed. ${revanaMessage(job, "")}`.trim());
     } catch (error) {
       if (isAbortError(error)) throw error;
       if (error instanceof Error && /generation failed/i.test(error.message)) throw error;
@@ -340,7 +355,36 @@ async function waitForRevanaTask(taskId: string, signal?: AbortSignal) {
     await abortableDelay(delay, signal);
     delay = Math.min(delay + 2000, 15000);
   }
-  throw new Error("Timed out waiting for HappyWan.");
+  throw new Error(`Timed out waiting for the ${kind}.`);
+}
+
+async function createRevanaGeneration(request: Record<string, unknown>, abortSignal?: AbortSignal) {
+  const body = JSON.stringify(request);
+  const idempotency = randomUUID();
+  let response: Response | null = null;
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    throwIfAborted(abortSignal);
+    const timeout = AbortSignal.timeout(SUBMIT_TIMEOUT_MS);
+    const signal = abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout;
+    try {
+      response = await fetch(`${REVANA_BASE}/generations`, {
+        method: "POST",
+        headers: { ...revanaHeaders(), "Idempotency-Key": idempotency },
+        body,
+        signal,
+      });
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      response = null;
+    }
+    if (response && response.status !== 429 && response.status < 500) break;
+    if (attempt === 5) throw new Error("Revana did not accept the request. Try again.");
+    await abortableDelay(attempt * 5000, abortSignal);
+  }
+  const json = (await response!.json().catch(() => ({}))) as RevanaGen;
+  const created = json.id?.trim() || "";
+  if (!response!.ok || !created) throw new Error(revanaMessage(json, `Revana create failed (${response!.status})`));
+  return created;
 }
 
 async function submitRevanaHappyWan(options: SeedanceRequest) {
@@ -372,31 +416,7 @@ async function submitRevanaHappyWan(options: SeedanceRequest) {
   // Reference clips may be billed as seconds too, 45 of them at most.
   const listed = (duration + (videos.length ? 45 : 0)) * HAPPYWAN_USD_PER_SECOND;
   const maxCost = Math.max(0.5, Number((listed * 1.2).toFixed(2)));
-  const body = JSON.stringify({ model: REVANA_MODEL, input, max_cost_usd: maxCost });
-  const idempotency = randomUUID();
-  let response: Response | null = null;
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
-    throwIfAborted(options.abortSignal);
-    const timeout = AbortSignal.timeout(SUBMIT_TIMEOUT_MS);
-    const signal = options.abortSignal ? AbortSignal.any([options.abortSignal, timeout]) : timeout;
-    try {
-      response = await fetch(`${REVANA_BASE}/generations`, {
-        method: "POST",
-        headers: { ...revanaHeaders(), "Idempotency-Key": idempotency },
-        body,
-        signal,
-      });
-    } catch (error) {
-      if (isAbortError(error)) throw error;
-      response = null;
-    }
-    if (response && response.status !== 429 && response.status < 500) break;
-    if (attempt === 5) throw new Error("Revana did not accept the video. Try again.");
-    await abortableDelay(attempt * 5000, options.abortSignal);
-  }
-  const json = (await response!.json().catch(() => ({}))) as RevanaGen;
-  const created = json.id?.trim() || "";
-  if (!response!.ok || !created) throw new Error(revanaMessage(json, `Revana HappyWan create failed (${response!.status})`));
+  const created = await createRevanaGeneration({ model: REVANA_MODEL, input, max_cost_usd: maxCost }, options.abortSignal);
   const taskId = `${REVANA_TASK_PREFIX}${created}`;
   await options.onTaskCreated?.(taskId);
   return taskId;

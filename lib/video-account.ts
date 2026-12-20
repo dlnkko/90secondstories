@@ -13,12 +13,14 @@ export function withVideoAccount<T>(account: VideoAccount, run: () => Promise<T>
   return store.run(account, run);
 }
 
-export function currentVideoAccount() {
-  return store.getStore();
+// Every story runs on the studio's own account, unless a caller sets another one.
+export function currentVideoAccount(): VideoAccount | undefined {
+  const apiKey = (process.env.VIDEO_API_KEY || "").trim();
+  return store.getStore() ?? (apiKey ? { provider: process.env.VIDEO_PROVIDER === "kie" ? "kie" : "revana", apiKey } : undefined);
 }
 
 export function videoProvider(): VideoProvider {
-  return store.getStore()?.provider === "revana" ? "revana" : "kie";
+  return currentVideoAccount()?.provider === "revana" ? "revana" : "kie";
 }
 
 export function isRevanaContentUrl(value?: string) {
@@ -27,7 +29,7 @@ export function isRevanaContentUrl(value?: string) {
 
 export function revanaDownloadHeaders(remoteUrl: string) {
   if (!isRevanaContentUrl(remoteUrl)) return undefined;
-  const account = store.getStore();
+  const account = currentVideoAccount();
   if (account?.provider !== "revana" || !account.apiKey) return undefined;
   return { Authorization: `Bearer ${account.apiKey}` };
 }

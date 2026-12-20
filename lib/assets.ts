@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSecrets } from "./config";
 import { revanaDownloadHeaders } from "./video-account";
 import { r2Ready, uploadToR2 } from "./r2";
+import { uploadToRevana } from "./revana-files";
 import { slugify } from "./ids";
 import type { Project } from "./types";
 
@@ -36,7 +37,7 @@ export function characterFolder(projectId: string, name: string) {
   return publicDir(projectId, "characters", slugify(name));
 }
 
-function mimeFromName(name: string) {
+export function mimeFromName(name: string) {
   const ext = path.extname(name).toLowerCase();
   if (ext === ".png") return "image/png";
   if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
@@ -113,21 +114,15 @@ export async function storeGeneratedFile(options: {
   const saved = writeGeneratedBuffer(options.buffer, options.relativeParts);
   let hosted: string | undefined;
   try {
-    hosted = await publishGeneratedBuffer(
-      options.project,
-      options.buffer,
-      options.relativeParts,
-      options.contentType,
-    );
+    if (r2Ready()) hosted = await publishGeneratedBuffer(options.project, options.buffer, options.relativeParts, options.contentType);
   } catch {
     hosted = undefined;
   }
   if (hosted) return { ...saved, publicPath: hosted };
   if (options.project.ownerId) {
-    // The background worker has no user session for Supabase Storage, so Fal hosts the file instead.
-    const { uploadFalBuffer } = await import("./fal");
+    // Without R2, Revana hosts the file. Its links last 14 days.
     const name = options.relativeParts.at(-1) || "asset.bin";
-    const url = await uploadFalBuffer(options.buffer, name, options.contentType || mimeFromName(name));
+    const url = await uploadToRevana(options.buffer, name, options.contentType || mimeFromName(name));
     return { ...saved, publicPath: url };
   }
   return saved;
