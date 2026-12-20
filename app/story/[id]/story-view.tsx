@@ -5,7 +5,7 @@ import type { publicStory } from "@/lib/stories";
 
 type Story = ReturnType<typeof publicStory>;
 
-const button = "rounded-lg bg-balloon px-6 py-4 text-lg font-semibold text-white hover:bg-balloon-dark disabled:opacity-60";
+const button = "rounded-lg bg-marigold px-6 py-4 text-lg font-semibold text-ink hover:bg-marigold-dark disabled:opacity-60";
 
 export function StoryView({ initial }: { initial: Story }) {
   const [story, setStory] = useState<Story>(initial);
@@ -83,7 +83,7 @@ function Preview({ story }: { story: Story }) {
       <button type="button" onClick={pay} disabled={busy} className={`${button} w-full`}>
         {busy ? "Opening checkout…" : "Make my film for $39"}
       </button>
-      {error && <p role="alert" className="mt-4 font-semibold text-balloon-dark">{error}</p>}
+      {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
     </>
   );
 }
@@ -129,7 +129,7 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
             className="mt-2 w-full rounded-lg border border-line bg-white px-4 py-4 text-lg"
           />
           <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>{busy ? "Saving…" : "Send me my film"}</button>
-          {error && <p role="alert" className="mt-4 font-semibold text-balloon-dark">{error}</p>}
+          {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
         </form>
       )}
       <Cast story={story} />

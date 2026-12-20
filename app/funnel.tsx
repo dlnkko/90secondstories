@@ -24,9 +24,9 @@ const STEPS = ["story", "people", "place", "words", "feeling", "style", "review"
 const QUESTIONS = 5;
 const REVIEW = STEPS.indexOf("review");
 
-const primary = "min-h-14 rounded-lg bg-balloon px-7 text-lg font-semibold text-white hover:bg-balloon-dark";
-const field = "w-full rounded-lg border border-line bg-white px-4 py-3 text-lg placeholder:text-muted";
-const choice = "cursor-pointer rounded-lg border-2 border-transparent bg-white has-checked:border-balloon has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink";
+const primary = "min-h-14 rounded-xl bg-marigold px-7 text-lg font-bold text-ink hover:bg-marigold-dark";
+const field = "w-full rounded-xl border border-line bg-white px-4 py-3 text-lg placeholder:text-muted";
+const choice = "cursor-pointer rounded-xl border-2 border-transparent bg-white has-checked:border-pine has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink";
 
 export function Funnel() {
   const [step, setStep] = useState(0);
@@ -116,51 +116,50 @@ export function Funnel() {
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
-  const alert = error && <p role="alert" className="mt-4 font-semibold text-balloon-dark">{error}</p>;
+  const alert = error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>;
   const cast = people.filter((person) => person.name.trim());
   const first = cast[0]?.name.trim() || "anyone";
 
   if (name === "story") {
     return (
       <main>
-        <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-6 pb-16 md:min-h-dvh md:grid-cols-[1.35fr_1fr] md:gap-16 md:px-10 md:py-8">
-        <form ref={heroForm} onSubmit={submit} noValidate>
-          <p className="font-semibold">90 Second Stories</p>
-          <h1 className="mt-6 font-display text-[2.5rem] leading-[1.08] text-balance md:text-6xl">The best stories of your life were never filmed.</h1>
-          <p className="mt-4 text-lg">Tell us one. We&apos;ll make it a 90-second animated film, starring the people who were there.</p>
-          <label htmlFor="story" className="mt-7 block text-lg font-semibold">What happened?</label>
-          <textarea
-            id="story"
-            ref={storyBox}
-            rows={4}
-            maxLength={5000}
-            value={story}
-            onChange={(event) => setStory(event.target.value)}
-            placeholder="Grandpa got on the wrong bus in 1962, and the only empty seat was next to her…"
-            className={`${field} mt-2 block`}
-          />
-          {!story && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="mr-1">Start with</span>
-              {STARTERS.map((starter) => (
-                <button key={starter.label} type="button" onClick={() => start(starter.text)} className="min-h-11 rounded-lg border border-line px-3 hover:bg-white">
-                  {starter.label}
-                </button>
-              ))}
+        <section className="bg-pine text-white [--focus:#fff] lg:grid lg:min-h-dvh lg:grid-cols-[1.25fr_1fr]">
+          <div className="lg:order-last"><SampleFilm /></div>
+          <form ref={heroForm} onSubmit={submit} noValidate className="px-5 pt-6 pb-12 md:px-12 lg:flex lg:flex-col lg:justify-center lg:py-10 xl:pl-[max(3rem,calc(50vw-40rem))]">
+            <p className="hidden text-lg font-bold lg:mb-8 lg:block">90 Second Stories</p>
+            <h1 className="font-display text-[2.6rem] leading-[1.02] text-balance md:text-6xl xl:text-[4.5rem]">The best stories of your life were never filmed.</h1>
+            <p className="mt-4 text-lg md:text-xl">Tell us one. We&apos;ll make it a 90-second animated film.</p>
+            <div className="mt-6 rounded-2xl bg-white p-2 text-ink [--focus:var(--color-marigold)]">
+              <label htmlFor="story" className="block px-3 pt-2 text-lg font-bold">What happened?</label>
+              <textarea
+                id="story"
+                ref={storyBox}
+                rows={3}
+                maxLength={5000}
+                value={story}
+                onChange={(event) => setStory(event.target.value)}
+                placeholder="Grandpa got on the wrong bus in 1962, and the only empty seat was next to her…"
+                className="block w-full resize-none rounded-xl bg-white px-3 py-2 text-lg placeholder:text-muted"
+              />
+              {error && <p role="alert" className="px-3 pb-2 font-semibold text-alarm">{error}</p>}
+              <div className="mt-1 flex flex-wrap items-center gap-2 [--focus:var(--color-ink)]">
+                {!story && STARTERS.map((starter) => (
+                  <button key={starter.label} type="button" onClick={() => start(starter.text)} className="min-h-11 flex-1 rounded-xl bg-paper px-3 font-semibold whitespace-nowrap hover:bg-marigold sm:flex-none">
+                    {starter.label}
+                  </button>
+                ))}
+                <button type="submit" className={`${primary} w-full sm:ml-auto sm:w-auto`}>{editing ? "Save my story" : "Start my film"}</button>
+              </div>
             </div>
-          )}
-          {alert}
-          <button type="submit" className={`${primary} mt-5 w-full sm:w-auto sm:px-12`}>{editing ? "Save my story" : "Start my film"}</button>
-          <p className="mt-3">See your characters free. One payment of $39, ready in under 30 minutes. Don&apos;t like your film? Money back.</p>
-        </form>
-        <SampleFilm />
-        </div>
+            <p className="mt-4 text-lg">Your characters are free to see. The film is $39, once. Ready in under 30 minutes, with your money back if you don&apos;t like it.</p>
+          </form>
+        </section>
         <Sales onStart={toStory} />
         {pastForm && (
           <div className="fixed inset-x-0 bottom-0 border-t border-line bg-white">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3 md:px-10">
+            <div className="mx-auto flex max-w-[80rem] items-center justify-between gap-4 px-5 py-3 md:px-12">
               <p className="leading-snug"><strong>$39, once.</strong> Money back if you don&apos;t like it.</p>
-              <button type="button" onClick={toStory} className="min-h-12 shrink-0 rounded-lg bg-balloon px-5 font-semibold text-white hover:bg-balloon-dark">Start my film</button>
+              <button type="button" onClick={toStory} className="min-h-12 shrink-0 rounded-xl bg-marigold px-5 font-bold text-ink hover:bg-marigold-dark">Start my film</button>
             </div>
           </div>
         )}
@@ -189,7 +188,7 @@ export function Funnel() {
         {step <= QUESTIONS && (
           <>
             <div aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-white">
-              <div className="h-full bg-balloon transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(step / QUESTIONS) * 100}%` }} />
+              <div className="h-full bg-pine transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(step / QUESTIONS) * 100}%` }} />
             </div>
             <p className="tabular-nums">{step} of {QUESTIONS}</p>
           </>
@@ -217,7 +216,7 @@ export function Funnel() {
               <button
                 type="button"
                 onClick={() => setPeople((list) => [...list, { id: Math.max(...list.map((item) => item.id)) + 1, name: "", about: "", photo: "" }])}
-                className="mt-4 min-h-12 w-full rounded-lg border border-line px-4 text-lg font-semibold hover:bg-white"
+                className="mt-4 min-h-12 w-full rounded-xl border border-line px-4 text-lg font-semibold hover:bg-white"
               >
                 Add someone else
               </button>
@@ -251,7 +250,7 @@ export function Funnel() {
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               {FEELINGS.map((item) => (
                 <label key={item} className={`${choice} flex min-h-16 items-center gap-3 px-5 text-xl`}>
-                  <input type="radio" name="feeling" value={item} checked={feeling === item} onChange={() => setFeeling(item)} className="size-5 accent-balloon outline-none" />
+                  <input type="radio" name="feeling" value={item} checked={feeling === item} onChange={() => setFeeling(item)} className="size-5 accent-pine outline-none" />
                   {item}
                 </label>
               ))}
@@ -268,7 +267,7 @@ export function Funnel() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={item.image} alt="" className="aspect-square w-full object-cover" />
                   <span className="flex items-start gap-3 p-3 md:p-4">
-                    <input type="radio" name="style" value={item.id} checked={style === item.id} onChange={() => setStyle(item.id)} className="mt-1 size-5 shrink-0 accent-balloon outline-none" />
+                    <input type="radio" name="style" value={item.id} checked={style === item.id} onChange={() => setStyle(item.id)} className="mt-1 size-5 shrink-0 accent-pine outline-none" />
                     <span>
                       <span className="block text-lg leading-snug font-semibold">{item.label}</span>
                       <span className="block leading-snug">{item.text}</span>
@@ -283,7 +282,7 @@ export function Funnel() {
         {name === "review" && (
           <>
             {title("Here's what we'll film.")}
-            <dl className="mt-6 divide-y divide-backdrop rounded-lg bg-white px-5">
+            <dl className="mt-6 divide-y divide-paper rounded-xl bg-white px-5">
               <Answer label="Story" onEdit={() => edit(0)}>{story.trim()}</Answer>
               <Answer label="Cast" onEdit={() => edit(1)}>
                 <ul className="space-y-3">
@@ -291,7 +290,7 @@ export function Funnel() {
                     <li key={person.id} className="flex items-center gap-3">
                       {person.photo && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={person.photo} alt="" className="size-12 rounded-lg object-cover" />
+                        <img src={person.photo} alt="" className="size-12 rounded-xl object-cover" />
                       )}
                       <span><strong>{person.name.trim()}</strong>{person.about.trim() && `, ${person.about.trim()}`}</span>
                     </li>
@@ -347,9 +346,9 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
   }
 
   return (
-    <li className="rounded-lg bg-white p-4">
+    <li className="rounded-xl bg-white p-4">
       <div className="grid grid-cols-[6rem_1fr] gap-4">
-        <label className="relative grid aspect-[3/4] cursor-pointer place-items-center self-start overflow-hidden rounded-lg border border-dashed border-line text-center font-semibold has-focus-visible:outline-3 has-focus-visible:outline-ink">
+        <label className="relative grid aspect-[3/4] cursor-pointer place-items-center self-start overflow-hidden rounded-xl border border-dashed border-line text-center font-semibold has-focus-visible:outline-3 has-focus-visible:outline-ink">
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"

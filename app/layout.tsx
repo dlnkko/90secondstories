@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Figtree, Young_Serif } from "next/font/google";
+import { Figtree, Caprasimo } from "next/font/google";
 import "./globals.css";
 
-const display = Young_Serif({ weight: "400", subsets: ["latin"], variable: "--font-young-serif" });
+const display = Caprasimo({ weight: "400", subsets: ["latin"], variable: "--font-caprasimo" });
 const body = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
 
 export const metadata: Metadata = {
