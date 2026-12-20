@@ -196,8 +196,11 @@ function portraitSubject(character: Character, script = "") {
 const GARMENT =
   /\b((?:yesterday's\s+|her\s+|his\s+|their\s+)?(?:(?:light|dark|faded|old|worn|gray|grey|blue|black|white|red|green|brown|navy|pink|yellow|beige|olive|purple|orange)\s+){0,2}(?:hoodie|t-?shirt|tee|shirt|blouse|dress|skirt|jeans|pants|trousers|shorts|jacket|coat|sweater|sweatshirt|cardigan|suit|uniform|scrubs|sneakers?|shoes?|boots?|sandals?|heels?|hat|cap|beanie|scarf|glasses|sunglasses|leggings|sweatpants|joggers|blazer|vest|polo|tank top|crop top))\b/gi;
 
+// "No coat" and "without a hat" name clothes the person is not wearing.
+const NOT_WORN = /\b(?:no|without(?:\s+(?:a|an|any|his|her|their))?)\s+(?:[a-z-]+\s+)?(?:coat|overcoat|topcoat|jacket|hat|beret|shoes|gloves|scarf|glasses|tie|shirt|sweater|apron|cap|boots|socks|umbrella)\b/gi;
+
 function garmentPhrases(text: string) {
-  return [...text.matchAll(GARMENT)].map((match) => match[1].replace(/\s+/g, " ").trim()).filter(Boolean);
+  return [...text.replace(NOT_WORN, " ").matchAll(GARMENT)].map((match) => match[1].replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
 function garmentNoun(phrase: string) {
@@ -270,22 +273,53 @@ function hideOpeningOutfit(text: string, project: Project) {
   return sentences.filter(Boolean).join(" ");
 }
 
+// The clothes sentence of the description, word for word, so colors and "no coat" reach the picture.
+function describedOutfit(character: Character) {
+  const worn = (character.description || "").match(/\b(?:wears|wearing|dressed in)\s+([^.!?]+)/i)?.[1] || "";
+  const missing = [...new Set((worn.match(NOT_WORN) || []).map((item) => item.replace(/^(?:no|without(?:\s+(?:a|an|any|his|her|their))?)\s+/i, "")))];
+  return {
+    worn: worn.replace(/,?\s*(?:and\s+)?(?:holding|carrying)\b.*$/i, "").replace(NOT_WORN, " ").replace(/\s+/g, " ").replace(/(?:\s*,)+/g, ",").replace(/^[,\s]+|[,\s]+$/g, ""),
+    missing,
+  };
+}
+
+function describedAge(character: Character) {
+  const age = Number((character.description || "").match(/\b(\d{1,3})\s*-?\s*years?\b/i)?.[1]);
+  return age > 0 && age < 110 ? age : 0;
+}
+
 export function characterLookPrompt(character: Character, style: VisualStyle, script = "") {
   const outfit = openingOutfit(character, script);
-  const wearing = outfit ? ` Wearing ${outfit}.` : "";
-  return `${imageStyleLead(style)} portrait of ${portraitSubject(character, script)}.${wearing} ${portraitCraft(style)} One character, plain gray background.`;
+  const described = describedOutfit(character);
+  const wearing = described.worn || outfit ? ` Wearing ${described.worn || outfit}.` : "";
+  const missing = described.missing.length ? ` Not wearing: ${described.missing.join(", ")}.` : "";
+  const age = describedAge(character);
+  const aged = age ? ` ${age} years old, and clearly that age.` : "";
+  return `${imageStyleLead(style)} portrait of ${portraitSubject(character, script)}.${aged}${wearing}${missing} ${portraitCraft(style)} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
 export function characterLookFromPhotoPrompt(character: Character, style: VisualStyle, lookNote = "") {
   const craft =
     style === "claymation"
-      ? "Same person as the photo, rebuilt as a hand-sculpted clay puppet. Fingerprints, tool marks, matte clay. Not smooth skin with a clay texture."
+      ? "Rebuild the person in the attached photo as a hand-sculpted stop-motion clay puppet. A handmade toy, not a small human: an oversized head, a simple rounded nose, round bead eyes, and a wide simple mouth, with a few strong features instead of fine detail. Every surface is matte clay with fingerprints and tool marks, hair is a few thick clumps of clay, and clothes are thick clay or felt. No real skin, no pores, no skin folds, and no photographic hair or fabric."
       : style === "realistic"
-        ? "Same person as the photo, kept in this style. Real skin, real hair, real clothes. Not illustrated, not 3D, and not clay."
-        : "Same person as the photo. Keep their real features. Do not replace the face with a generic hero.";
+        ? "Keep the person in the attached photo as a real person in a real photograph. Real skin, real hair, real clothes. Not illustrated, not 3D, and not clay."
+        : "Redesign the person in the attached photo as a character from a 3D animated family film. Clearly a cartoon: simplified shapes, a larger head, big expressive eyes, smooth stylized skin, and sculpted hair. No pores, no photographic skin, and no photographic hair. It must never pass for a photo.";
+  const likeness =
+    "The family must recognize them: keep the face shape, the nose, the eye color, the smile, the skin tone, and the hair texture of the photo.";
+  const age = describedAge(character);
+  const when =
+    style === "realistic" || !age
+      ? ""
+      : ` In this story they are ${age} years old. Draw them at ${age}, even when the photo was taken at another age: the skin, the hair color, and the build of a ${age}-year-old. ${age < 40 ? "No wrinkles, no smile lines, no gray hair: a fresh, young face with the hair color they had back then." : "Gray hair and wrinkles from the photo stay only if that age has them."}`;
+  const { worn, missing } = describedOutfit(character);
+  const clothes = worn
+    ? ` Wearing ${worn}. Do not copy the clothes in the photo.`
+    : " Wearing the clothes shown in the attached photo.";
+  const bare = missing.length ? ` Not wearing: ${missing.join(", ")}.` : "";
   const note = lookNote.trim().slice(0, 180);
   const extra = note ? ` Where it does not fight the photo, also use: ${note}.` : "";
-  return `${imageStyleLead(style)} portrait from the attached photo. ${craft} Wearing the clothes shown in the attached photo.${extra} One character, plain gray background.`;
+  return `${imageStyleLead(style)} portrait. ${craft} ${likeness}${when}${clothes}${bare}${extra} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
 export function characterAnchorPrompt(name: string, style: VisualStyle) {

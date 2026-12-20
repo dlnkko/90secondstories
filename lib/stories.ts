@@ -74,7 +74,7 @@ const MAX_STAGE_ATTEMPTS = 3;
 // The studio's manual flow, one stage at a time: screenplay, story reading, scenes, then the characters.
 async function runStage(project: Project, signal: AbortSignal) {
   if (project.planStage === "script") {
-    project.scriptText = await structureScript(project.scriptSource || project.scriptText);
+    project.scriptText = await structureScript(project.scriptSource || project.scriptText, STORY_SECONDS);
     project.targetDurationSeconds = STORY_SECONDS;
   } else if (project.planStage === "reading") {
     await ensureStoryBrief(project, signal);

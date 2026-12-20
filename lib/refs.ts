@@ -498,35 +498,6 @@ function labelIsNarrator(name: string) {
   );
 }
 
-const PROSE_NAME_SKIP = new Set([
-  "morning",
-  "night",
-  "phone",
-  "scene",
-  "text",
-  "end",
-  "lamp",
-  "kitchen",
-  "bedroom",
-  "office",
-  "glass",
-  "chat",
-  "mouth",
-  "close",
-  "stay",
-  "really",
-  "anyone",
-  "group",
-  "card",
-  "super",
-  "caption",
-  "title",
-  "narrator",
-  "voice",
-  "boom",
-  "boomboom",
-]);
-
 function namedOnScreen(project: Project, name: string) {
   const key = characterKey(name);
   return (project.scenes || []).some(
@@ -544,24 +515,12 @@ function ensureOnScreenCast(project: Project) {
     const key = characterKey(name);
     if (!names.has(key)) names.set(key, name);
   };
-  const prose = new Map<string, { name: string; count: number }>();
   for (const scene of project.scenes || []) {
     for (const name of scene.characterNames || []) remember(name);
     for (const line of scene.dialogue || []) {
       if (line.voiceover) continue;
       remember(line.speaker || "");
     }
-    for (const match of `${scene.title || ""} ${scene.summary || ""}`.matchAll(/\b[A-Z][a-z]{2,}(?:[A-Z][a-z]+)?\b/g)) {
-      const name = match[0];
-      if (PROSE_NAME_SKIP.has(name.toLowerCase()) || labelIsNarrator(name)) continue;
-      const key = characterKey(name);
-      const hit = prose.get(key) || { name, count: 0 };
-      hit.count += 1;
-      prose.set(key, hit);
-    }
-  }
-  for (const item of prose.values()) {
-    if (item.count >= 2) remember(item.name);
   }
   for (const [key, name] of names) {
     const existing = project.characters.find((character) => characterKey(character.name) === key);

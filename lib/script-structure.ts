@@ -6,19 +6,19 @@ import { sonnetText } from "./sonnet";
 const GEMINI_MODEL = "gemini-3.8-flash";
 const CHUNK = 180_000;
 
-const RULES = `You turn a user's document into the screenplay this video will be made from.
+const RULES = `You turn a family's true memory into the screenplay of a short animated film. It is a gift, not an ad. There is no product.
 
-The document may be a brief, a shot list, a table, notes, or a script mixed with other material. Read all of it. The film comes only from what the user wrote. Do not invent people, places, lines, products, or events. Do not drop a spoken line.
+The document may be a brief, a shot list, a table, notes, or a script mixed with other material. Read all of it. The film comes only from what the user wrote. Do not invent people, places, events, or words that someone in the story says. Do not drop a spoken line. The only lines you write are the narrator's.
 
 Write a screenplay with this shape:
-- First line, always: DURATION: N seconds. N is the exact length. The picture during a spoken line is already inside the time it takes to say that line. Add about a second and a half after each shot for the look or the move that happens once the line is finished. A shot with no spoken line is about 3 seconds. Do not add a full shot on top of its lines. Use that exact second, from 15 to 500. Do not move it to a rounder number. If the source already names a length and every line fits that length, use that length. If the lines need more time, use the longer length. Do not drop a line to make a shorter video.
+- First line, always: DURATION: N seconds. N is the exact length. The picture during a spoken line is already inside the time it takes to say that line. Add about a second and a half after each shot for the look or the move that happens once the line is finished. A shot with no spoken line is about 3 seconds. When the request names a FILM LENGTH, N is that length.
 - ASPECT: 9:16 or 16:9 or 1:1, only when the source states it.
 - CAST: each person once, with the look and role the source gives. One person per line.
 - PLACES: each place once.
 - LOOK: wardrobe, product, and recurring objects once.
 - Then the scenes, in order. Each scene heading is a line like INT. KITCHEN - DAY or EXT. STREET - NIGHT. Use the place the source names. If the source never says inside or outside, still start the heading with INT. and that place name.
 - Each numbered row, timed shot, or separate picture the user wrote is its own scene, in that order. Do not merge rows. Do not split one row into extra scenes. Do not invent a scene the source does not have.
-- A row with no spoken line is still a scene. Leave it with no dialogue. Do not write a line for it.
+- A picture with no spoken line is still a scene.
 - Action is normal sentences: who is there, what they do, and the visual facts that belong to that moment. Put a repeated character or place description in CAST, PLACES, or LOOK, not in every scene.
 - A spoken line is the character name alone in capitals, then the exact line on the next line inside quotation marks. Keep every spoken word in order. Do not shorten a line, do not paraphrase it, and do not drop it.
 TYLER
@@ -29,6 +29,24 @@ TYLER
 - Details that are not scenes still count. Use the looks, the product, the brand, the relationships, the tone, what must be shown, and what must stay out when you write the scenes.
 - Write each of those facts once: a person in CAST, a place in PLACES, a product, a wardrobe, or a rule in LOOK. The action of each scene follows those facts.
 - A note that changes no picture and no spoken line stays out of the screenplay.
+
+THE NARRATOR
+- One narrator tells the story from beginning to end, as the person who wrote it would tell it to the family. If they wrote "my grandfather", the narrator says "my grandfather". Put the narrator in CAST as: NARRATOR, heard only, never seen.
+- Write each narrator line as NARRATOR (V.O.) on its own line, then the sentence in quotation marks on the next line.
+NARRATOR (V.O.)
+"That winter, my grandfather got on the wrong bus."
+- Use only facts from the source, and keep the writer's own phrases whenever they work out loud. Do not add a feeling, a detail, or a moral the source does not give.
+- One or two short sentences per line, 5 to 20 words. Plain spoken words. Say what the picture cannot show: the year, the reason, what was at stake, what it led to. Do not describe what we are already watching.
+- For a 90 second film, the narrator and the characters together speak 130 to 165 words. A source with few facts gets fewer words, never invented ones.
+- The first line lands in the first scene and makes us want the next one.
+- The narrator is silent in a scene where a character speaks. Leave three or four scenes with no voice at all, where the picture is funnier or stronger alone.
+- A line the source gives to a person is spoken by that person, on screen, in those exact words. The narrator does not repeat it.
+
+THE SHAPE
+- 14 to 18 scenes for 90 seconds. Vary them: quick ones for action and comedy, longer ones for a look or a feeling.
+- Keep the order of the source. Start with the person already in the middle of something, in the first place the source names. Do not open on a second person before the story reaches them.
+- The moment that changed everything gets the most room.
+- What the source says happened afterward, the years, the marriage, what was kept or never finished, belongs to the narrator in the last two or three scenes. Never leave it only in the action text, because nobody reads that. The source's strongest closing fact is the last line heard, over one held picture of the people or the object it is about.
 
 Never do these:
 - Do not number scenes or shots.
@@ -174,9 +192,10 @@ async function claudeScreenplay(source: string) {
   return screenplay;
 }
 
-export async function structureScript(source: string) {
-  const text = normalizeVoiceoverCues(source).trim();
-  if (!text) throw new Error("Missing script.");
+export async function structureScript(source: string, seconds: number) {
+  const story = normalizeVoiceoverCues(source).trim();
+  if (!story) throw new Error("Missing script.");
+  const text = `FILM LENGTH: ${seconds} seconds\n\n${story}`;
   if (text.length > 900_000) throw new Error("That document is too long to read in one pass.");
   try {
     const screenplay = quoteSpokenLines(await geminiScreenplay(text));
