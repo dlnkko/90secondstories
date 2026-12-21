@@ -3,6 +3,7 @@ import { getSecrets } from "./config";
 import { CANONICAL_ORIGIN } from "./site";
 import { abortableDelay, isAbortError, throwIfAborted } from "./abort";
 import { mimeFromName, readPublicFile } from "./assets";
+import { generateGoogleImage, googleImagesReady } from "./google-image";
 import { uploadToRevana } from "./revana-files";
 import { currentVideoAccount, videoProvider, withVideoAccount } from "./video-account";
 
@@ -310,6 +311,19 @@ export async function generateImage(options: {
   inputUrls?: string[];
   abortSignal?: AbortSignal;
 }) {
+  if (googleImagesReady()) {
+    try {
+      return await generateGoogleImage(options);
+    } catch (error) {
+      if (isAbortError(error) && options.abortSignal?.aborted) throw error;
+      // Revana runs the same model, slower, so a Google failure still gets its picture.
+      console.error("google image failed, using Revana", error instanceof Error ? error.message : error);
+    }
+  }
+  return generateRevanaImage(options);
+}
+
+async function generateRevanaImage(options: Parameters<typeof generateImage>[0]) {
   const input: Record<string, unknown> = {
     prompt: options.prompt.slice(0, 30000),
     resolution: options.resolution || "2K",

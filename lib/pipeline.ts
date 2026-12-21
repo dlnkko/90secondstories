@@ -36,6 +36,8 @@ async function persistImage(project: Project, remoteUrl: string, parts: string[]
   const withExt = [...parts];
   const last = withExt.at(-1) || "image";
   withExt[withExt.length - 1] = last.endsWith(ext) ? last : `${last}${ext}`;
+  // Google pictures are already stored at a public link. Copying them again only costs time.
+  if (alreadyStored(remoteUrl)) return { fileName: withExt.at(-1) || "image.png", publicPath: remoteUrl, absolute: remoteUrl };
   try {
     return await downloadToPublic(remoteUrl, withExt, project);
   } catch (error) {
@@ -59,6 +61,11 @@ async function persistVideo(project: Project, remoteUrl: string, parts: string[]
 
 function isHttpUrl(value?: string) {
   return Boolean(value && /^https?:\/\//i.test(value));
+}
+
+function alreadyStored(url: string) {
+  const r2 = (process.env.R2_PUBLIC_URL || "").replace(/\/$/, "");
+  return /^https:\/\/api\.revana\.si\/v1\/uploads\//.test(url) || Boolean(r2 && url.startsWith(`${r2}/`));
 }
 
 function isOpenRouterContent(value?: string) {

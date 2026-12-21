@@ -13,7 +13,13 @@ export async function geminiJson<T>(instructions: string, input: string, signal?
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }] },
       contents: [{ role: "user", parts: [{ text: input }] }],
-      generationConfig: { temperature: 0.4, responseMimeType: "application/json", maxOutputTokens: 4096 },
+      generationConfig: {
+        temperature: 0.4,
+        responseMimeType: "application/json",
+        maxOutputTokens: 4096,
+        // Low thinking answers in about 5 seconds instead of 10 to 30.
+        thinkingConfig: { thinkingLevel: "low" },
+      },
     }),
   });
   const json = (await response.json().catch(() => ({}))) as {
