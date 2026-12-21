@@ -76,8 +76,8 @@ function Preview({ story }: { story: Story }) {
 
   return (
     <>
-      <h1 className="font-display text-4xl leading-tight">{story.title}</h1>
-      <p className="mt-4 text-lg">Meet the cast of your 90-second film. Everyone else in your story will be in it too.</p>
+      <h1 className="font-display text-4xl leading-tight">{story.title || "Meet your cast"}</h1>
+      <p className="mt-4 text-lg">These are the main characters of your 90-second film. Everyone else in your story will be in it too.</p>
       <Cast story={story} />
       <button type="button" onClick={pay} disabled={busy} className={`${button} w-full`}>
         {busy ? "Opening checkout…" : "Make my film for $39"}

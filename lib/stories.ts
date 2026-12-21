@@ -53,6 +53,8 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   project.storyMode = "manual";
   project.targetDurationSeconds = STORY_SECONDS;
   project.planStage = "looks";
+  // The script names the film after the payment. Until then the page says "Meet your cast".
+  project.title = "";
   const slots: string[] = [];
   for (const photo of input.photos) {
     const slot = emptySlot("character");

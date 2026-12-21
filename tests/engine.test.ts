@@ -58,9 +58,9 @@ test("the page never receives the script, the prompts or the film's storage link
   assert.doesNotMatch(text, /secret\.mp4|wrong bus and meets/);
 });
 
-test("a story stays in preparation until its last step is done", () => {
+test("a story stays in preparation until its characters are drawn", () => {
   const project = film();
-  project.planStage = "cast";
+  project.planStage = "looks";
   project.taskError = "A try failed and will be repeated.";
   assert.equal(publicStory(project, null).status, "planning");
   delete project.planStage;
