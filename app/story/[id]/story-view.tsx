@@ -16,13 +16,13 @@ export function StoryView({ initial }: { initial: Story }) {
     const timer = setInterval(async () => {
       const response = await fetch(`/api/stories/${initial.id}`).catch(() => null);
       if (response?.ok) setStory(await response.json());
-    }, 8000);
+    }, story.status === "planning" ? 3000 : 8000);
     return () => clearInterval(timer);
-  }, [waiting, initial.id]);
+  }, [waiting, initial.id, story.status]);
 
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-6 py-12">
-      {story.status === "planning" && <Message title="We're writing your story." text="Your characters will appear right here in about a minute. You can keep this page open, or come back to this link." />}
+      {story.status === "planning" && <Message title="We're writing your story." text="Your characters will appear right here in about 20 seconds. You can keep this page open, or come back to this link." />}
       {story.status === "preview_failed" && <Message title="We couldn't prepare this story." text="You haven't been charged. Please try again." />}
       {story.status === "preview" && <Preview story={story} />}
       {story.status === "generating" && <Generating story={story} onSaved={() => setStory({ ...story, emailSaved: true })} />}
