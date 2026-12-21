@@ -101,6 +101,8 @@ export type Character = {
   isExtra: boolean;
   lookConfirmed: boolean;
   lookRevisionUsed?: boolean;
+  // Gemini's picture prompt for a person drawn from words, used instead of the description.
+  lookPrompt?: string;
   // Realistic song videos: no photo was uploaded, so this person is written in words.
   wordsOnly?: boolean;
   sourceRefId?: string;
@@ -380,9 +382,11 @@ export type Project = {
   platesTried?: boolean;
   narratorVoice?: NarratorVoice;
   // What is left before the preview: the screenplay, its reading, the scenes, the characters. Unset when done.
-  planStage?: "script" | "reading" | "scenes" | "cast";
-  // Salted hash of the visitor's address, for the daily limit on free previews.
-  visitorKey?: string;
+  planStage?: "looks" | "script" | "reading" | "scenes" | "cast";
+  // Gemini already wrote the preview people's looks.
+  castPrepared?: boolean;
+  // The script was started after payment. If it fails, the owner is told instead of starting it again.
+  filmPlanRequested?: boolean;
   planAttempts?: number;
   pendingTask?: PendingTask;
   taskError?: string;

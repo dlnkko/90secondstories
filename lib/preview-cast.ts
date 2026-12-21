@@ -1,0 +1,61 @@
+import { geminiJson } from "./gemini";
+import { generateCharacterLook } from "./pipeline";
+import { saveProject } from "./store";
+import type { Project } from "./types";
+
+// The free preview only draws the people the customer named, up to three. At about $0.03 a picture it costs at most $0.09 and Gemini's few cents.
+export const MAX_PREVIEW_PEOPLE = 3;
+
+const LOOK_RULES = `You prepare character pictures for a short animated film about a family's true memory. The customer told the story and named the main people. For each person, return what the picture team needs.
+
+Return JSON: {"people":[{"name":"","description":"","look":""}]}, one entry per person, in the same order, with the name exactly as given.
+
+description: one short paragraph. Start with what they are and their age in this story, like "Man, 43," or "Golden retriever, 3,". Then build, face, hair, and skin. End with a sentence that starts "Wears" and names the clothes they wear in this story.
+look: for a person without a photo, one vivid sentence for an image model that draws this one character: the same details, as they would look in this story. For a person with a photo, an empty string.
+
+Rules:
+- Every detail the customer wrote about a person is kept, with the same meaning. Never change, soften, or drop one. 43 stays 43. A mustache stays a mustache. A red dress stays red.
+- The age is the age in the story, not today. Take it from what they wrote about the person, or from the story. If nobody says, choose an age that fits the story.
+- Fill in only what they left open, using the story, the place, and the year: clothes, hair, and glasses of that time and place. Ordinary, believable choices. Nothing glamorous and nothing in costume.
+- With a photo, do not describe the face, the hair color, the skin, or the body: the photo decides those. Still give the age in the story and the clothes for the story.
+- A pet is that animal, with its breed, color, and size. Clothes only if the customer gave it some.
+- Do not write a style, a background, a camera, or other people.`;
+
+type Prepared = { people?: Array<{ name?: string; description?: string; look?: string }> };
+
+async function prepareCast(project: Project, signal: AbortSignal) {
+  const leads = project.characters.filter((character) => !character.isExtra);
+  const input = [
+    "STORY:",
+    project.scriptSource || project.scriptText,
+    "",
+    "PEOPLE:",
+    ...leads.map(
+      (character) =>
+        `- ${character.name}${character.description ? `: ${character.description}` : ""}${character.sourceRefId ? " (photo uploaded)" : " (no photo)"}`,
+    ),
+  ].join("\n");
+  const prepared = await geminiJson<Prepared>(LOOK_RULES, input, signal);
+  leads.forEach((character, index) => {
+    const item = prepared.people?.find((entry) => entry.name?.trim().toLowerCase() === character.name.toLowerCase()) || prepared.people?.[index];
+    if (item?.description?.trim()) character.description = item.description.trim();
+    if (!character.sourceRefId && item?.look?.trim()) character.lookPrompt = item.look.trim();
+  });
+  project.castPrepared = true;
+  await saveProject(project);
+}
+
+// Gemini writes each person's look, then Nano Banana 3 on Revana draws them in the chosen style, from the photo or from the words.
+export async function drawPreviewCast(project: Project, signal: AbortSignal) {
+  if (!project.castPrepared) await prepareCast(project, signal);
+  for (let pass = 0; pass < 2; pass += 1) {
+    const missing = project.characters.filter(
+      (character) => !character.isExtra && !character.portraitRemoteUrl && !character.portraitPublicPath,
+    );
+    if (!missing.length) return;
+    await Promise.allSettled(missing.map((character) => generateCharacterLook(project, character, () => undefined, signal)));
+    signal.throwIfAborted();
+  }
+  const failed = project.characters.filter((character) => !character.isExtra && !character.portraitPublicPath);
+  if (failed.length) throw new Error(`Couldn't draw ${failed.map((character) => character.name).join(", ")}.`);
+}

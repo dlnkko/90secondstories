@@ -350,6 +350,12 @@ export function locationPlatePrompt(name: string, style: VisualStyle, fromPhoto:
   return `${look}. Empty view of ${name}. ${angle} ${time} No people, no characters, no text.`;
 }
 
+// A person described only in words: Gemini's sentence, in the chosen style.
+export function characterLookFromTextPrompt(character: Character, style: VisualStyle) {
+  const look = (character.lookPrompt || character.description || "").trim().replace(/[. ]+$/, "");
+  return `${imageStyleLead(style)} portrait of ${character.name}: ${look}. ${portraitCraft(style)} One character, seen from the waist up, facing the camera, plain gray background.`;
+}
+
 export function characterLookRevisionPrompt(character: Character, style: VisualStyle, notes: string) {
   const change = notes.trim().split(/[.!?]/)[0].slice(0, 120);
   return `${imageStyleLead(style)} portrait of ${character.name}. ${change}. ${portraitCraft(style)} One character, plain gray background.`;

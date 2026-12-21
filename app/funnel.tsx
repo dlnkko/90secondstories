@@ -10,7 +10,8 @@ type Person = { id: number; name: string; about: string; photo: string; file?: B
 type Style = "pixar" | "claymation";
 
 const MIN_STORY = 40;
-const MAX_PEOPLE = 5;
+// The free preview draws these people. Anyone else in the story is still in the film.
+const MAX_PEOPLE = 3;
 const STARTERS = [
   { label: "My parents", text: "My parents met " },
   { label: "Our dog", text: "We got our dog " },
@@ -21,7 +22,7 @@ const STYLES: { id: Style; label: string; text: string; image: string }[] = [
   { id: "pixar", label: "3D animated", text: "Soft light and expressive faces", image: "/samples/3d-cat.webp" },
   { id: "claymation", label: "Claymation", text: "Handmade, with fingerprints in the clay", image: "/samples/clay-cat.webp" },
 ];
-const STEPS = ["story", "people", "place", "words", "feeling", "style", "review"] as const;
+const STEPS = ["story", "people", "place", "details", "feeling", "style", "review"] as const;
 const PHOTO_SIDE = 1600;
 const QUESTIONS = 5;
 const REVIEW = STEPS.indexOf("review");
@@ -100,11 +101,11 @@ export function Funnel() {
 
   // Everything the customer told us, as one text the story writer reads.
   function storyText() {
-    const lines = [story.trim(), "", "Who is in it:"];
+    const lines = [story.trim(), "", "Main people (use these exact names):"];
     for (const person of cast) lines.push(`- ${person.name.trim()}${person.about.trim() ? `: ${person.about.trim()}` : ""}`);
     if (place.trim()) lines.push(`Where: ${place.trim()}`);
     if (when.trim()) lines.push(`When: ${when.trim()}`);
-    if (words.trim()) lines.push(`Words they really said, to keep exactly: ${words.trim()}`);
+    if (words.trim()) lines.push(`Details to get exactly right (any words in quotes are said exactly like that): ${words.trim()}`);
     lines.push(`The feeling of the film: ${feeling}`);
     return lines.join("\n");
   }
@@ -115,11 +116,17 @@ export function Funnel() {
     const form = new FormData();
     form.append("story", storyText());
     form.append("style", style);
-    for (const person of cast) {
-      if (!person.file) continue;
-      form.append("photo", person.file, `${person.id}.jpg`);
-      form.append("photoName", person.name.trim());
-    }
+    let photos = 0;
+    const list = cast.map((person) => {
+      const entry: { name: string; about: string; photo?: number } = { name: person.name.trim(), about: person.about.trim() };
+      if (person.file) {
+        form.append("photo", person.file, `${person.id}.jpg`);
+        form.append("photoName", entry.name);
+        entry.photo = photos++;
+      }
+      return entry;
+    });
+    form.append("people", JSON.stringify(list));
     const response = await fetch("/api/stories", { method: "POST", body: form }).catch(() => null);
     const body = await response?.json().catch(() => null);
     if (response?.ok && body?.id) {
@@ -155,7 +162,6 @@ export function Funnel() {
 
   const alert = error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>;
   const cast = people.filter((person) => person.name.trim());
-  const first = cast[0]?.name.trim() || "anyone";
 
   if (name === "story") {
     return (
@@ -225,8 +231,9 @@ export function Funnel() {
       <form onSubmit={submit} noValidate>
         {name === "people" && (
           <>
-            {title("Who was there?")}
-            <p className="mt-3 text-lg">People and pets both count. A clear photo of one face works best, and you can skip it if you don&apos;t have one.</p>
+            {title("Who are the main characters?")}
+            <p className="mt-3 text-lg">Add up to 3 people or pets. We&apos;ll draw them first, for free, so you can see them. Anyone else in your story is still in the film.</p>
+            <p className="mt-2 text-lg">A photo of one clear face works best. No photo? Describe them and we&apos;ll draw them from your words.</p>
             <ul className="mt-6 space-y-4">
               {people.map((person, index) => (
                 <PersonCard
@@ -262,12 +269,12 @@ export function Funnel() {
           </>
         )}
 
-        {name === "words" && (
+        {name === "details" && (
           <>
-            {title(`What did ${first} say?`)}
-            <p className="mt-3 text-lg">If your family still repeats a line from that day, write it here and who said it. We&apos;ll keep it word for word.</p>
-            <label htmlFor="words" className="mt-6 block text-lg font-semibold">The words you remember</label>
-            <textarea id="words" rows={4} maxLength={600} value={words} onChange={(event) => setWords(event.target.value)} placeholder={`${first === "anyone" ? "Tom" : first}: "Is this seat taken?"`} className={`${field} mt-2 block`} />
+            {title("What should we get exactly right?")}
+            <p className="mt-3 text-lg">The little things only your family knows: a nickname, something someone always said, the car, the song, the dog&apos;s name. Add as many as you like.</p>
+            <label htmlFor="words" className="mt-6 block text-lg font-semibold">The details</label>
+            <textarea id="words" rows={5} maxLength={1200} value={words} onChange={(event) => setWords(event.target.value)} placeholder={'She called him "Tommy". The bus was green. Grandpa always said "We\'ll figure it out."'} className={`${field} mt-2 block`} />
           </>
         )}
 
@@ -325,7 +332,7 @@ export function Funnel() {
                 </ul>
               </Answer>
               <Answer label="Setting" onEdit={() => edit(2)}>{[place.trim(), when.trim()].filter(Boolean).join(", ") || "We'll work it out from your story"}</Answer>
-              <Answer label="Words to keep" onEdit={() => edit(3)}>{words.trim() || "None"}</Answer>
+              <Answer label="Details" onEdit={() => edit(3)}>{words.trim() || "None"}</Answer>
               <Answer label="Feeling" onEdit={() => edit(4)}>{feeling}</Answer>
               <Answer label="Look" onEdit={() => edit(5)}>{STYLES.find((item) => item.id === style)?.label}</Answer>
             </dl>
@@ -337,7 +344,7 @@ export function Funnel() {
         <button type="submit" disabled={sending} className={`${primary} mt-8 w-full disabled:opacity-60`}>
           {name === "review"
             ? sending ? "Sending your story…" : "Show me my characters"
-            : (name === "words" && !words.trim()) || (name === "place" && !place.trim() && !when.trim())
+            : (name === "details" && !words.trim()) || (name === "place" && !place.trim() && !when.trim())
               ? "Skip this one"
               : "Continue"}
         </button>
@@ -398,8 +405,8 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
         <div className="min-w-0">
           <label htmlFor={`name-${person.id}`} className="block font-semibold">Name</label>
           <input id={`name-${person.id}`} value={person.name} maxLength={60} autoComplete="off" onChange={(event) => onChange({ name: event.target.value })} placeholder="Tom" className={`${field} mt-1`} />
-          <label htmlFor={`about-${person.id}`} className="mt-3 block font-semibold">Who they were then</label>
-          <input id={`about-${person.id}`} value={person.about} maxLength={160} autoComplete="off" onChange={(event) => onChange({ about: event.target.value })} placeholder="My grandfather, 24" className={`${field} mt-1`} />
+          <label htmlFor={`about-${person.id}`} className="mt-3 block font-semibold">Who they were, and how they looked</label>
+          <textarea rows={2} id={`about-${person.id}`} value={person.about} maxLength={200} autoComplete="off" onChange={(event) => onChange({ about: event.target.value })} placeholder="My grandfather, 24, thick mustache" className={`${field} mt-1 block resize-none`} />
         </div>
       </div>
       {onRemove && (

@@ -152,7 +152,7 @@ export function Sales({ onStart }: { onStart: () => void }) {
               <span aria-hidden="true" className="absolute -top-5 -left-5 size-9 rounded-full bg-pine lg:-left-[1.25rem]" />
               <span aria-hidden="true" className="absolute -top-5 -right-5 size-9 rounded-full bg-pine lg:top-auto lg:right-auto lg:-bottom-5 lg:-left-[1.25rem]" />
               <ul className="space-y-3 text-lg md:text-xl">
-                {["90 seconds of your story, with voices and sound", "Up to five people or pets as characters", "3D animation or claymation", "In your inbox in under 30 minutes", "Yours to keep, share and give"].map((item) => (
+                {["90 seconds of your story, with voices and sound", "Everyone in your story, drawn from your photos or your words", "3D animation or claymation", "In your inbox in under 30 minutes", "Yours to keep, share and give"].map((item) => (
                   <li key={item} className="grid grid-cols-[2rem_1fr]">
                     <svg viewBox="0 0 24 24" aria-hidden="true" className="mt-1 size-5 fill-none stroke-pine stroke-[3.5]"><path d="M4 13l5 5L20 6" /></svg>
                     {item}

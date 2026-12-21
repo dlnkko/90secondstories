@@ -8,6 +8,8 @@ import { ensureCharacterLooks, leadCharacters, startProduce } from "./pipeline";
 import { driveProduce } from "./produce";
 import { emptySlot, syncReferenceInclusion } from "./refs";
 import { structureScript } from "./script-structure";
+import { createId, slugify } from "./ids";
+import { drawPreviewCast, MAX_PREVIEW_PEOPLE } from "./preview-cast";
 import { createProject, getProject, resetStoryboard, saveProject } from "./store";
 import { ensureStoryBrief } from "./story-brief";
 import type { Project } from "./types";
@@ -21,17 +23,24 @@ const OWNER = "stories";
 
 export type StoryStyle = "pixar" | "claymation";
 export type StoryPhoto = { name: string; buffer: Buffer; mime: string };
+// A main person from the funnel. photo is the index of their photo, if they sent one.
+export type StoryPerson = { name: string; about: string; photo?: number };
 
 const PHOTO_EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
 
 export class StoryInputError extends Error {}
 
-// Saves the story and its photos. Photos are people or pets: this product never has a product to show.
-export async function createStory(input: { text: string; style: StoryStyle; photos: StoryPhoto[]; visitorKey?: string }) {
+// Saves the story, its main people and their photos. Only the preview pictures are made now. The script waits for the payment.
+export async function createStory(input: { text: string; style: StoryStyle; photos: StoryPhoto[]; people?: StoryPerson[] }) {
   const text = input.text.trim();
   if (text.length < 40) throw new StoryInputError("Tell us a little more about what happened.");
   if (text.length > 8_000) throw new StoryInputError("That story is too long.");
   if (input.photos.length > MAX_PHOTOS) throw new StoryInputError(`Add up to ${MAX_PHOTOS} photos.`);
+  const people = (input.people?.length ? input.people : input.photos.map((photo, index) => ({ name: photo.name, about: "", photo: index })))
+    .map((person) => ({ ...person, name: person.name.replace(/\s+/g, " ").trim().slice(0, 60), about: person.about.replace(/\s+/g, " ").trim().slice(0, 300) }))
+    .filter((person) => person.name);
+  if (!people.length) throw new StoryInputError("Add at least one person.");
+  if (people.length > MAX_PREVIEW_PEOPLE) throw new StoryInputError(`Add up to ${MAX_PREVIEW_PEOPLE} main people.`);
   for (const photo of input.photos) {
     if (!PHOTO_EXT[photo.mime]) throw new StoryInputError("Use a JPG, PNG or WEBP photo.");
     if ((imagePixelCount(photo.buffer) || 0) < MIN_IMAGE_PIXELS) throw new StoryInputError(IMAGE_TOO_SMALL);
@@ -43,8 +52,8 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   project.scriptName = "story.txt";
   project.storyMode = "manual";
   project.targetDurationSeconds = STORY_SECONDS;
-  project.planStage = "script";
-  if (input.visitorKey) project.visitorKey = input.visitorKey;
+  project.planStage = "looks";
+  const slots: string[] = [];
   for (const photo of input.photos) {
     const slot = emptySlot("character");
     const saved = await storeGeneratedFile({
@@ -59,14 +68,26 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
     if (/^https?:\/\//i.test(saved.publicPath)) slot.originalRemoteUrl = saved.publicPath;
     slot.status = "ready";
     project.references.push(slot);
+    slots.push(slot.id);
   }
+  project.characters = people.map((person) => ({
+    id: createId("char"),
+    name: person.name,
+    slug: slugify(person.name),
+    description: person.about,
+    voiceNotes: "",
+    isExtra: false,
+    lookConfirmed: false,
+    clips: [],
+    ...(person.photo !== undefined && slots[person.photo] ? { sourceRefId: slots[person.photo] } : {}),
+  }));
   syncReferenceInclusion(project);
   await saveProject(project);
   return project;
 }
 
 // Each stage is saved when it ends, so a run that is cut short loses one stage and the worker repeats only that.
-const NEXT_STAGE = { script: "reading", reading: "scenes", scenes: "cast", cast: undefined } as const;
+const NEXT_STAGE = { looks: undefined, script: "reading", reading: "scenes", scenes: "cast", cast: undefined } as const;
 const PLAN_LEASE_SECONDS = 290;
 const NEW_STAGE_MS = 45_000;
 const STAGE_LIMIT_MS = 270_000;
@@ -74,7 +95,9 @@ const MAX_STAGE_ATTEMPTS = 3;
 
 // The studio's manual flow, one stage at a time: screenplay, story reading, scenes, then the characters.
 async function runStage(project: Project, signal: AbortSignal) {
-  if (project.planStage === "script") {
+  if (project.planStage === "looks") {
+    await drawPreviewCast(project, signal);
+  } else if (project.planStage === "script") {
     project.scriptText = await structureScript(project.scriptSource || project.scriptText, STORY_SECONDS);
     project.targetDurationSeconds = STORY_SECONDS;
   } else if (project.planStage === "reading") {
@@ -125,10 +148,16 @@ export async function planStory(storyId: string) {
 }
 
 function looksReady(project: Project) {
-  return leadCharacters(project).every((character) => Boolean(character.portraitRemoteUrl || character.portraitPublicPath));
+  const leads = leadCharacters(project);
+  return leads.length > 0 && leads.every((character) => Boolean(character.portraitRemoteUrl || character.portraitPublicPath));
 }
 
 export function previewReady(project: Project) {
+  return project.planStage !== "looks" && looksReady(project);
+}
+
+// The script, the scenes and the rest of the cast, written after the payment.
+function filmPlanned(project: Project) {
   return project.scenes.length > 0 && !project.planStage && looksReady(project);
 }
 
@@ -143,6 +172,18 @@ async function startPaidStory(storyId: string) {
     if (!project) throw new Error("The story for this payment is missing.");
     if (project.keepGenerating || projectDeliveredSrc(project)) return;
     if (!previewReady(project)) throw new Error("The story was paid before its preview was ready.");
+    if (!filmPlanned(project)) {
+      if (!project.filmPlanRequested) {
+        // The worker writes the script, the scenes and the rest of the cast, then this starts the film.
+        project.filmPlanRequested = true;
+        project.planStage = "script";
+        delete project.planAttempts;
+        delete project.taskError;
+        await saveProject(project);
+      }
+      await updateOrder(storyId, { started_at: null });
+      return;
+    }
     await startProduce(project);
     await saveProject(project);
   } catch (error) {
@@ -156,6 +197,10 @@ async function startPaidStory(storyId: string) {
 export async function retryStory(storyId: string) {
   const [order, project] = await Promise.all([getOrder(storyId), getProject(storyId)]);
   if (!order || !project || project.keepGenerating || projectDeliveredSrc(project)) return false;
+  if (!filmPlanned(project) && !project.planStage) {
+    delete project.filmPlanRequested;
+    await saveProject(project);
+  }
   await updateOrder(storyId, { started_at: null, alerted_at: null });
   return true;
 }
@@ -175,6 +220,12 @@ export async function advanceOrder(storyId: string) {
     if (!order.started_at) {
       await startPaidStory(storyId);
       order = (await getOrder(storyId)) || order;
+    }
+    const planned = await getProject(storyId);
+    if (!planned) return;
+    if (!filmPlanned(planned) && !planned.keepGenerating && !projectDeliveredSrc(planned)) {
+      if (planned.filmPlanRequested && !planned.planStage) await warnOwner(order, planned.taskError || "The script for this film couldn't be written.");
+      return;
     }
     const project = (await driveProduce(storyId, RENDER_BUDGET_MS)) || (await getProject(storyId));
     if (!project) return;
@@ -226,5 +277,6 @@ export function publicStory(project: Project, order: Order | null) {
       image: character.portraitPublicPath || character.portraitRemoteUrl || "",
     })),
     emailSaved: Boolean(order?.email),
+    film: ready ? `/api/stories/${project.id}/download` : "",
   } as const;
 }

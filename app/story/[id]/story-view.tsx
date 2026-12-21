@@ -9,8 +9,7 @@ const button = "rounded-lg bg-marigold px-6 py-4 text-lg font-semibold text-ink 
 
 export function StoryView({ initial }: { initial: Story }) {
   const [story, setStory] = useState<Story>(initial);
-  const sent = story.status === "ready" && story.emailSaved;
-  const waiting = !sent && story.status !== "preview_failed";
+  const waiting = !["ready", "preview", "preview_failed"].includes(story.status);
 
   useEffect(() => {
     if (!waiting) return;
@@ -23,14 +22,14 @@ export function StoryView({ initial }: { initial: Story }) {
 
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-6 py-12">
-      {story.status === "planning" && <Message title="We're writing your story." text="Your characters will appear right here in about 3 minutes. You can keep this page open, or come back to this link." />}
+      {story.status === "planning" && <Message title="We're writing your story." text="Your characters will appear right here in about a minute. You can keep this page open, or come back to this link." />}
       {story.status === "preview_failed" && <Message title="We couldn't prepare this story." text="You haven't been charged. Please try again." />}
       {story.status === "preview" && <Preview story={story} />}
-      {(story.status === "generating" || (story.status === "ready" && !sent)) && <Generating story={story} onSaved={() => setStory({ ...story, emailSaved: true })} />}
+      {story.status === "generating" && <Generating story={story} onSaved={() => setStory({ ...story, emailSaved: true })} />}
+      {story.status === "ready" && <Film story={story} />}
       {story.status === "failed" && (
         <Message title="Your film needs a little more time." text="Something went wrong while making it. We've been told, and your payment is safe." />
       )}
-      {sent && <Message title="Your film is on its way to your inbox." text="Open the email to watch and download it. If you don't see it, check your spam folder." />}
     </main>
   );
 }
@@ -78,7 +77,7 @@ function Preview({ story }: { story: Story }) {
   return (
     <>
       <h1 className="font-display text-4xl leading-tight">{story.title}</h1>
-      <p className="mt-4 text-lg">Meet the cast of your 90-second film.</p>
+      <p className="mt-4 text-lg">Meet the cast of your 90-second film. Everyone else in your story will be in it too.</p>
       <Cast story={story} />
       <button type="button" onClick={pay} disabled={busy} className={`${button} w-full`}>
         {busy ? "Opening checkout…" : "Make my film for $39"}
@@ -88,8 +87,46 @@ function Preview({ story }: { story: Story }) {
   );
 }
 
+// On a phone, the share sheet's "Save Video" puts the film straight into the photo gallery. Elsewhere it downloads.
+function Film({ story }: { story: Story }) {
+  const [saving, setSaving] = useState(false);
+  const name = `${story.title || "My film"}.mp4`;
+
+  async function save() {
+    setSaving(true);
+    try {
+      const response = await fetch(story.film);
+      if (!response.ok) throw new Error("download");
+      const file = new File([await response.blob()], name, { type: "video/mp4" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: story.title });
+      } else {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(file);
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      }
+    } catch (failure) {
+      if ((failure as Error)?.name !== "AbortError") window.location.assign(`${story.film}?save=1`);
+    }
+    setSaving(false);
+  }
+
+  return (
+    <>
+      <h1 className="font-display text-4xl leading-tight">{story.title}</h1>
+      <video src={story.film} controls playsInline preload="metadata" className="mt-6 aspect-[9/16] w-full rounded-lg bg-ink" />
+      <button type="button" onClick={save} disabled={saving} className={`${button} mt-6 w-full`}>
+        {saving ? "Getting your film…" : "Save to my phone"}
+      </button>
+      <p className="mt-3 text-muted">On iPhone, choose &ldquo;Save Video&rdquo; to keep it in Photos.</p>
+      <p className="mt-6 text-lg">This page is private. Keep the link, or share it with the people who were there.</p>
+    </>
+  );
+}
+
 function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
-  const ready = story.status === "ready";
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -110,9 +147,9 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
 
   return (
     <>
-      <h1 className="font-display text-4xl leading-tight">{ready ? "Your film is ready." : "Your film is being made."}</h1>
+      <h1 className="font-display text-4xl leading-tight">Your film is being made.</h1>
       <p className="mt-4 text-lg">
-        {ready ? "We deliver it by email." : "It takes less than 30 minutes. We deliver it by email."}
+        It takes less than 30 minutes. We&apos;ll email you the link, and it will also play right here.
       </p>
       {story.emailSaved ? (
         <p role="status" className="mt-8 text-lg">We&apos;ll email it to you the moment it&apos;s ready. You can close this page.</p>
