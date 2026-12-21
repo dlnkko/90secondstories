@@ -29,3 +29,10 @@ test("repeated capitalized words do not become characters", () => {
   refineStoryLeads(project);
   assert.deepEqual(project.characters.map((character) => character.name), ["Tom"]);
 });
+
+test("the age is read however the description writes it", () => {
+  const aged = (description: string) => characterLookFromPhotoPrompt({ ...tom, description }, "pixar");
+  assert.match(aged("Woman, 23, slim build. Wears a yellow top."), /Draw them at 23/);
+  assert.match(aged("Stocky man, about 50, round face."), /Draw them at 50/);
+  assert.doesNotMatch(aged("Tall man, 5'10\", short hair."), /Draw them at/);
+});

@@ -381,6 +381,8 @@ export type Project = {
   narratorVoice?: NarratorVoice;
   // What is left before the preview: the screenplay, its reading, the scenes, the characters. Unset when done.
   planStage?: "script" | "reading" | "scenes" | "cast";
+  // Salted hash of the visitor's address, for the daily limit on free previews.
+  visitorKey?: string;
   planAttempts?: number;
   pendingTask?: PendingTask;
   taskError?: string;

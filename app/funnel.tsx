@@ -1,11 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SampleFilm, Sales } from "./sales";
 
-// Prototype. The answers stay in this browser: nothing is uploaded, generated or charged yet.
+// The answers stay in this browser until the last step, which sends them to write the story and draw the characters.
 
-type Person = { id: number; name: string; about: string; photo: string };
+type Person = { id: number; name: string; about: string; photo: string; file?: Blob };
 type Style = "pixar" | "claymation";
 
 const MIN_STORY = 40;
@@ -20,7 +21,8 @@ const STYLES: { id: Style; label: string; text: string; image: string }[] = [
   { id: "pixar", label: "3D animated", text: "Soft light and expressive faces", image: "/samples/3d-cat.webp" },
   { id: "claymation", label: "Claymation", text: "Handmade, with fingerprints in the clay", image: "/samples/clay-cat.webp" },
 ];
-const STEPS = ["story", "people", "place", "words", "feeling", "style", "review", "done"] as const;
+const STEPS = ["story", "people", "place", "words", "feeling", "style", "review"] as const;
+const PHOTO_SIDE = 1600;
 const QUESTIONS = 5;
 const REVIEW = STEPS.indexOf("review");
 
@@ -43,6 +45,8 @@ export function Funnel() {
   const storyBox = useRef<HTMLTextAreaElement>(null);
   const heroForm = useRef<HTMLFormElement>(null);
   const [pastForm, setPastForm] = useState(false);
+  const [sending, setSending] = useState(false);
+  const router = useRouter();
   const name = STEPS[step];
 
   // The phone's back gesture goes to the previous question, not out of the page.
@@ -89,8 +93,41 @@ export function Funnel() {
     event.preventDefault();
     const issue = problem();
     if (issue) return setError(issue);
+    if (name === "review") return send();
     go(editing && step < REVIEW ? REVIEW : step + 1);
     setEditing(false);
+  }
+
+  // Everything the customer told us, as one text the story writer reads.
+  function storyText() {
+    const lines = [story.trim(), "", "Who is in it:"];
+    for (const person of cast) lines.push(`- ${person.name.trim()}${person.about.trim() ? `: ${person.about.trim()}` : ""}`);
+    if (place.trim()) lines.push(`Where: ${place.trim()}`);
+    if (when.trim()) lines.push(`When: ${when.trim()}`);
+    if (words.trim()) lines.push(`Words they really said, to keep exactly: ${words.trim()}`);
+    lines.push(`The feeling of the film: ${feeling}`);
+    return lines.join("\n");
+  }
+
+  async function send() {
+    setSending(true);
+    setError("");
+    const form = new FormData();
+    form.append("story", storyText());
+    form.append("style", style);
+    for (const person of cast) {
+      if (!person.file) continue;
+      form.append("photo", person.file, `${person.id}.jpg`);
+      form.append("photoName", person.name.trim());
+    }
+    const response = await fetch("/api/stories", { method: "POST", body: form }).catch(() => null);
+    const body = await response?.json().catch(() => null);
+    if (response?.ok && body?.id) {
+      router.push(`/story/${body.id}`);
+      return;
+    }
+    setError(body?.error || "We couldn't send your story. Check your connection and try again.");
+    setSending(false);
   }
 
   // From the summary: change one answer and come straight back.
@@ -170,16 +207,6 @@ export function Funnel() {
   const title = (text: string) => (
     <h1 ref={heading} tabIndex={-1} className="font-display text-[2rem] leading-tight text-balance outline-none md:text-5xl">{text}</h1>
   );
-
-  if (name === "done") {
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-5 py-10">
-        {title("That's a story worth filming.")}
-        <p className="mt-4 text-lg">We&apos;re opening soon, so this is where it stops for now. Your story and photos never left this page, and you haven&apos;t been charged.</p>
-        <button type="button" onClick={() => window.history.back()} className={`${primary} mt-8 self-start`}>Back to my story</button>
-      </main>
-    );
-  }
 
   return (
     <main className="mx-auto max-w-2xl px-5 py-6 md:py-12">
@@ -306,9 +333,10 @@ export function Funnel() {
         )}
 
         {alert}
-        <button type="submit" className={`${primary} mt-8 w-full`}>
+        {name === "review" && <p className="mt-6 text-lg">Seeing your characters is free. You only pay if you want the film.</p>}
+        <button type="submit" disabled={sending} className={`${primary} mt-8 w-full disabled:opacity-60`}>
           {name === "review"
-            ? "Show me my characters"
+            ? sending ? "Sending your story…" : "Show me my characters"
             : (name === "words" && !words.trim()) || (name === "place" && !place.trim() && !when.trim())
               ? "Skip this one"
               : "Continue"}
@@ -342,7 +370,8 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return onError("Use a JPG, PNG or WEBP photo.");
     onError("");
     if (person.photo) URL.revokeObjectURL(person.photo);
-    onChange({ photo: URL.createObjectURL(file) });
+    onChange({ photo: URL.createObjectURL(file), file });
+    shrinkPhoto(file).then((small) => onChange({ file: small }), () => undefined);
   }
 
   return (
@@ -380,4 +409,16 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
       )}
     </li>
   );
+}
+
+// Phone photos are several megabytes. A 1600 pixel JPEG keeps the face and fits five photos in one upload.
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No photo"))), "image/jpeg", 0.88));
 }

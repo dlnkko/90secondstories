@@ -23,7 +23,7 @@ export function StoryView({ initial }: { initial: Story }) {
 
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-6 py-12">
-      {story.status === "planning" && <Message title="We're writing your story." text="Your characters will appear here in a few minutes." />}
+      {story.status === "planning" && <Message title="We're writing your story." text="Your characters will appear right here in about 3 minutes. You can keep this page open, or come back to this link." />}
       {story.status === "preview_failed" && <Message title="We couldn't prepare this story." text="You haven't been charged. Please try again." />}
       {story.status === "preview" && <Preview story={story} />}
       {(story.status === "generating" || (story.status === "ready" && !sent)) && <Generating story={story} onSaved={() => setStory({ ...story, emailSaved: true })} />}

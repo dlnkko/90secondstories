@@ -284,7 +284,13 @@ function describedOutfit(character: Character) {
 }
 
 function describedAge(character: Character) {
-  const age = Number((character.description || "").match(/\b(\d{1,3})\s*-?\s*years?\b/i)?.[1]);
+  const text = character.description || "";
+  // "24-year-old man", "Woman, 23, slim", "about 50", "aged 31".
+  const found =
+    text.match(/\b(\d{1,3})\s*-?\s*years?\b/i) ||
+    text.match(/^[^,.]{0,40},\s*(?:about\s+|around\s+)?(\d{1,3})\b(?!['"])/i) ||
+    text.match(/\b(?:aged?|about|around)\s+(\d{1,3})\b(?!['"])/i);
+  const age = Number(found?.[1]);
   return age > 0 && age < 110 ? age : 0;
 }
 

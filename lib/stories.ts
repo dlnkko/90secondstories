@@ -27,10 +27,10 @@ const PHOTO_EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": "
 export class StoryInputError extends Error {}
 
 // Saves the story and its photos. Photos are people or pets: this product never has a product to show.
-export async function createStory(input: { text: string; style: StoryStyle; photos: StoryPhoto[] }) {
+export async function createStory(input: { text: string; style: StoryStyle; photos: StoryPhoto[]; visitorKey?: string }) {
   const text = input.text.trim();
   if (text.length < 40) throw new StoryInputError("Tell us a little more about what happened.");
-  if (text.length > 20_000) throw new StoryInputError("That story is too long.");
+  if (text.length > 8_000) throw new StoryInputError("That story is too long.");
   if (input.photos.length > MAX_PHOTOS) throw new StoryInputError(`Add up to ${MAX_PHOTOS} photos.`);
   for (const photo of input.photos) {
     if (!PHOTO_EXT[photo.mime]) throw new StoryInputError("Use a JPG, PNG or WEBP photo.");
@@ -44,6 +44,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   project.storyMode = "manual";
   project.targetDurationSeconds = STORY_SECONDS;
   project.planStage = "script";
+  if (input.visitorKey) project.visitorKey = input.visitorKey;
   for (const photo of input.photos) {
     const slot = emptySlot("character");
     const saved = await storeGeneratedFile({

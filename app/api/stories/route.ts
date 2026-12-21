@@ -1,22 +1,37 @@
 import { after, NextResponse } from "next/server";
 import { normalizeImageMime } from "@/lib/assets";
 import { isInternal } from "@/lib/internal";
+import { previewLimitMessage, visitorKey } from "@/lib/preview-limits";
 import { createStory, planStory, StoryInputError } from "@/lib/stories";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-// Writing the scenes and drawing the characters costs money, so this stays internal
-// until the funnel exists with its own limits.
+const MAX_UPLOAD_BYTES = 4_000_000;
+
+// The funnel's last step. Writing the scenes and drawing the characters costs money, so visitors have a daily limit.
 export async function POST(request: Request) {
-  if (!isInternal(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  const form = await request.formData();
+  const internal = isInternal(request);
+  const visitor = internal ? undefined : visitorKey(request);
+  if (Number(request.headers.get("content-length") || 0) > MAX_UPLOAD_BYTES) {
+    return NextResponse.json({ error: "Those photos are too large. Try smaller ones." }, { status: 413 });
+  }
+  if (visitor) {
+    const limit = await previewLimitMessage(visitor).catch((error) => {
+      console.error("preview limit", error);
+      return "We couldn't start your story. Please try again in a minute.";
+    });
+    if (limit) return NextResponse.json({ error: limit }, { status: 429 });
+  }
+  const form = await request.formData().catch(() => null);
+  if (!form) return NextResponse.json({ error: "Couldn't read that story." }, { status: 400 });
   const files = form.getAll("photo").filter((item): item is File => item instanceof File);
   const names = form.getAll("photoName").map(String);
   try {
     const project = await createStory({
       text: String(form.get("story") || ""),
       style: form.get("style") === "claymation" ? "claymation" : "pixar",
+      visitorKey: visitor,
       photos: await Promise.all(
         files.map(async (file, index) => ({
           name: names[index] || "",
