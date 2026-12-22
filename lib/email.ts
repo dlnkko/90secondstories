@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { CANONICAL_ORIGIN } from "./site";
 
+// False when another run is sending this same email right now. That run records it, so this one has nothing to do.
 async function send(to: string, subject: string, text: string, html: string, key: string) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
@@ -11,13 +13,18 @@ async function send(to: string, subject: string, text: string, html: string, key
     body: JSON.stringify({ from, to: [to], subject, text, html }),
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw new Error(`Resend returned ${response.status}.`);
+  if (response.ok) return true;
+  const { name } = (await response.json().catch(() => ({}))) as { name?: string };
+  if (response.status === 409 && name === "concurrent_idempotent_requests") return false;
+  // This key already sent an email, with an older wording. It must not go out twice.
+  if (response.status === 409 && name === "invalid_idempotent_request") return true;
+  throw new Error(`Resend returned ${response.status}${name ? ` (${name})` : ""}.`);
 }
 
 export async function sendStoryReady(to: string, storyId: string) {
   const page = `${CANONICAL_ORIGIN}/story/${storyId}`;
   const film = `${CANONICAL_ORIGIN}/api/stories/${storyId}/download`;
-  await send(
+  return send(
     to,
     "Your film is ready",
     `Your 90-second film is ready.\n\nWatch it and save it to your phone:\n${page}\n\nDownload it:\n${film}?save=1\n\nThese links are private. Share them only with the people you want to see it.`,
@@ -35,5 +42,6 @@ export async function alertOwner(storyId: string, reason: string) {
   const to = process.env.ALERT_EMAIL;
   if (!to) throw new Error("ALERT_EMAIL is missing.");
   const text = `A paid film needs attention.\n\nStory: ${storyId}\nReason: ${reason}`;
-  await send(to, "A paid film failed", text, `<pre>${text.replace(/[<>&]/g, " ")}</pre>`, `story-alert/${storyId}`);
+  const key = createHash("sha256").update(reason).digest("hex").slice(0, 16);
+  return send(to, "A paid film needs attention", text, `<pre>${text.replace(/[<>&]/g, " ")}</pre>`, `story-alert/${storyId}/${key}`);
 }

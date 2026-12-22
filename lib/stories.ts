@@ -210,42 +210,60 @@ export async function retryStory(storyId: string) {
 async function warnOwner(order: Order, reason: string) {
   if (order.alerted_at) return;
   console.error("paid story needs attention", order.story_id, reason);
-  await alertOwner(order.story_id, reason);
-  await updateOrder(order.story_id, { alerted_at: nowIso() });
+  if (await alertOwner(order.story_id, reason)) await updateOrder(order.story_id, { alerted_at: nowIso() });
 }
 
+// A short network or database failure is retried before anyone is warned. Only an error that stays is a real problem.
+const RETRY_DELAYS_MS = [5_000, 20_000];
+
 // Moves one paid order forward: start the film, advance it, then email its link. Safe to call again at any time.
-export async function advanceOrder(storyId: string) {
-  let order = await getOrder(storyId);
-  if (!order) return;
-  try {
-    if (!order.started_at) {
-      await startPaidStory(storyId);
-      order = (await getOrder(storyId)) || order;
-    }
-    const planned = await getProject(storyId);
-    if (!planned) return;
-    if (!filmPlanned(planned) && !planned.keepGenerating && !projectDeliveredSrc(planned)) {
-      if (planned.filmPlanRequested && !planned.planStage) await warnOwner(order, planned.taskError || "The script for this film couldn't be written.");
-      return;
-    }
-    const project = (await driveProduce(storyId, RENDER_BUDGET_MS)) || (await getProject(storyId));
-    if (!project) return;
-    if (projectDeliveredSrc(project)) {
-      order = (await getOrder(storyId)) || order;
-      if (order.email && !order.emailed_at) {
-        await sendStoryReady(order.email, storyId);
-        await updateOrder(storyId, { emailed_at: nowIso() });
-      } else if (!order.email && Date.now() - Date.parse(order.paid_at) > NO_EMAIL_MS) {
-        await warnOwner(order, "The film is ready but the buyer left no email. Find them in Whop and send the link.");
+export async function advanceOrder(storyId: string, retryDelays: number[] = RETRY_DELAYS_MS) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await advanceOnce(storyId);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error("advance failed", storyId, attempt + 1, reason);
+      if (attempt < retryDelays.length) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+        continue;
+      }
+      try {
+        const order = await getOrder(storyId);
+        if (order && !order.emailed_at) await warnOwner(order, reason);
+      } catch (failure) {
+        console.error("alert failed", storyId, failure);
       }
       return;
     }
-    if (!project.keepGenerating) await warnOwner(order, project.produceError || "The film stopped before it was finished.");
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    await warnOwner(order, reason).catch((failure) => console.error("alert failed", storyId, failure));
   }
+}
+
+async function advanceOnce(storyId: string) {
+  let order = await getOrder(storyId);
+  if (!order) return;
+  if (!order.started_at) {
+    await startPaidStory(storyId);
+    order = (await getOrder(storyId)) || order;
+  }
+  const planned = await getProject(storyId);
+  if (!planned) return;
+  if (!filmPlanned(planned) && !planned.keepGenerating && !projectDeliveredSrc(planned)) {
+    if (planned.filmPlanRequested && !planned.planStage) await warnOwner(order, planned.taskError || "The script for this film couldn't be written.");
+    return;
+  }
+  const project = (await driveProduce(storyId, RENDER_BUDGET_MS)) || (await getProject(storyId));
+  if (!project) return;
+  if (projectDeliveredSrc(project)) {
+    order = (await getOrder(storyId)) || order;
+    if (order.email && !order.emailed_at) {
+      if (await sendStoryReady(order.email, storyId)) await updateOrder(storyId, { emailed_at: nowIso() });
+    } else if (!order.email && Date.now() - Date.parse(order.paid_at) > NO_EMAIL_MS) {
+      await warnOwner(order, "The film is ready but the buyer left no email. Find them in Whop and send the link.");
+    }
+    return;
+  }
+  if (!project.keepGenerating) await warnOwner(order, project.produceError || "The film stopped before it was finished.");
 }
 
 // Everything unfinished: previews being prepared, films being made, emails to send.
