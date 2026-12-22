@@ -1,4 +1,5 @@
 import { clampTotalDuration, createId } from "./ids";
+import { samePlace } from "./places";
 import type { DialogueLine, Scene } from "./types";
 
 const DURATION_RE =
@@ -865,8 +866,33 @@ export function groupConsecutiveTakes(scenes: Array<{ index: number; estimatedSe
   return parts;
 }
 
-/** The film in as few takes as the model allows, all the same length: 90 seconds on HappyWan is two takes of 45. Cuts fall between scenes, as near the even split as they can, and each take's scenes are then eased to fill it exactly. Changes seconds in place. */
-export function splitIntoEqualTakes(order: number[], seconds: Map<number, number>, targetSeconds: number, maxSeconds: number): SeedancePartPlan[] {
+const CUT_REACH = 0.13;
+const TIME_WORDS = /\b(?:next (?:day|morning|night|week|year)|later|the following|years? (?:after|passed?)|that (?:night|evening|morning))\b/i;
+const NIGHT = /\b(?:night|midnight|evening|dusk)\b/i;
+const DAYLIGHT = /\b(?:day|daylight|morning|afternoon|noon|sunlight|sunny|dawn)\b/i;
+
+/** How natural it is to cut to each scene: 2 when the place or the time changes there, 1 when no conversation is crossed, nothing otherwise. */
+export function sceneBreaks(scenes: Array<Pick<Scene, "index" | "location" | "summary" | "title" | "dialogue">>) {
+  const breaks = new Map<number, number>();
+  const light = (text: string) => (NIGHT.test(text) ? "night" : DAYLIGHT.test(text) ? "day" : "");
+  const talks = (scene: Pick<Scene, "dialogue">) => (scene.dialogue || []).some((line) => line.line?.trim() && !line.voiceover);
+  let clock = "";
+  scenes.forEach((scene, position) => {
+    const opening = `${scene.title || ""} ${scene.location || ""} ${(scene.summary || "").split(/(?<=[.!?])\s/)[0]}`;
+    const now = light(opening);
+    const before = scenes[position - 1];
+    if (before) {
+      const moved = Boolean(scene.location?.trim() && before.location?.trim() && !samePlace(scene.location, before.location));
+      if (moved || TIME_WORDS.test(opening) || (now && clock && now !== clock)) breaks.set(scene.index, 2);
+      else if (!talks(scene) || !talks(before)) breaks.set(scene.index, 1);
+    }
+    clock = now || clock;
+  });
+  return breaks;
+}
+
+/** The film in as few takes as the model allows, all the same length: 90 seconds on HappyWan is two takes of 45. Cuts fall between scenes: near the even split, where the place or the day changes if there is such a scene. Each take's scenes are then eased to fill it exactly. Changes seconds in place. */
+export function splitIntoEqualTakes(order: number[], seconds: Map<number, number>, targetSeconds: number, maxSeconds: number, breaks = new Map<number, number>()): SeedancePartPlan[] {
   const count = Math.min(order.length, Math.ceil(targetSeconds / maxSeconds));
   const sumOf = (indexes: number[]) => indexes.reduce((total, index) => total + (seconds.get(index) || 0), 0);
   const total = sumOf(order);
@@ -880,6 +906,14 @@ export function splitIntoEqualTakes(order: number[], seconds: Map<number, number
       const distance = (end: number) => Math.abs(sumOf(order.slice(0, end)) - goal);
       to = from + 1;
       while (to < last && distance(to + 1) <= distance(to)) to += 1;
+      // A little off the even split is fine for a cut the viewer expects. More would rush the lines.
+      const even = to;
+      const reach = (total / count) * CUT_REACH;
+      const rank = (end: number) => breaks.get(order[end]) || 0;
+      for (let end = from + 1; end <= last; end += 1) {
+        if (distance(end) > reach) continue;
+        if (rank(end) > rank(to) || (rank(end) === rank(to) && to !== even && distance(end) < distance(to))) to = end;
+      }
     }
     const sceneIndexes = order.slice(from, to);
     const duration = Math.round((targetSeconds * part) / count) - Math.round((targetSeconds * (part - 1)) / count);

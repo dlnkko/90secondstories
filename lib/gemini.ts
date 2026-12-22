@@ -1,15 +1,29 @@
 import { getSecrets } from "./config";
+import { sonnetText } from "./sonnet";
 
 const MODEL = "gemini-3.8-flash";
+// It usually answers in about 5 seconds.
+const TIMEOUT_MS = 20_000;
 
-// One JSON answer from Gemini Flash. Cheap and quick, for small jobs like preparing image prompts.
+// One JSON answer for small jobs like preparing image prompts. Gemini Flash is cheap and quick. Claude answers when Gemini fails or is slow.
 export async function geminiJson<T>(instructions: string, input: string, signal?: AbortSignal): Promise<T> {
+  try {
+    return await askGemini<T>(instructions, input, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    console.warn("small job on Claude", error instanceof Error ? error.message : error);
+    const text = await sonnetText(instructions, `${input}\n\nReturn the JSON only.`, { maxTokens: 4096, effort: false, signal });
+    return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as T;
+  }
+}
+
+async function askGemini<T>(instructions: string, input: string, signal?: AbortSignal): Promise<T> {
   const key = getSecrets().geminiApiKey;
   if (!key) throw new Error("GEMINI_API_KEY is missing.");
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }] },
       contents: [{ role: "user", parts: [{ text: input }] }],

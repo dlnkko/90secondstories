@@ -108,6 +108,24 @@ export function speakingCutLine(raw: string, durationSeconds: number) {
   return lines.join("\n");
 }
 
+export function narratorCutLine(raw: string, durationSeconds: number) {
+  const match = raw.match(/(?:^|\n)\s*NARRATOR\s*:\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/i);
+  if (!match) return "";
+  const [mark] = clampMarks([{ name: "NARRATOR", start: Number(match[1]), end: Number(match[2]) }], Number(durationSeconds) || 0, 1);
+  return mark ? `NARRATOR: ${mark.start.toFixed(1)}-${mark.end.toFixed(1)}` : "";
+}
+
+/** The first part where the narrator is heard alone. Every later part keeps that same clip. */
+export function chooseNarratorSpan(parts: { index: number; voices: string; duration?: number }[]): VoiceSpan | undefined {
+  for (const part of [...parts].sort((left, right) => left.index - right.index)) {
+    const match = part.voices.match(/(?:^|\n)NARRATOR: (\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/);
+    if (!match) continue;
+    const ranges = voiceClipRanges({ start: Number(match[1]), end: Number(match[2]) }, part.duration || 0);
+    return { name: "Narrator", partIndex: part.index, start: ranges[0].start, end: ranges[ranges.length - 1].end, ranges };
+  }
+  return undefined;
+}
+
 function clampMarks(marks: { name: string; start: number; end: number }[], duration: number, minSeconds: number) {
   return marks
     .map((mark) => {

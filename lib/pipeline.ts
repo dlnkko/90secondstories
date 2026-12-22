@@ -10,7 +10,8 @@ import { ensureArchivedVideo, getProject, saveProject } from "./store";
 import { batchAwaitingVideo, durableVideoSrc, projectDeliveredSrc, realKieVideoTaskId, storeFailureShouldRegenerate, storyBatchNeedsSubmit } from "./video-jobs";
 import { describeProductImage, readAttachedProduct } from "./product-use-video";
 import { watchRenderedPart, watchSpeakingCuts } from "./continuity-watch";
-import { chooseVoiceSpans, clothesShouldChange, parseSeenCard, partKeepsCarriedProduct, previousSeenCard, referenceRanges, seenCardMatters } from "./seen-continuity";
+import { chooseNarratorSpan, chooseVoiceSpans, clothesShouldChange, parseSeenCard, partKeepsCarriedProduct, previousSeenCard, referenceRanges, seenCardMatters } from "./seen-continuity";
+import { chooseStills, withStillFrames, type StillRef } from "./still-frames";
 import { REALISTIC_REFERENCE_FALLBACK_SECONDS, realisticProseCast, realisticSongCast, storyClipCast } from "./realistic-prose";
 import { ownerProductContext, productUnderstandingBrief } from "./product-facts";
 import { scrapeProductPage } from "./product-page";
@@ -19,8 +20,8 @@ import { applyScriptLooks } from "./cast-roster";
 import { assignCharacterSourcePhotos, dropUnscriptedDialogue, isUnseenVoice, partNeedsPackshot, promptReadyReferences, refineStoryLeads, sceneRequiresAsset } from "./refs";
 import { abortableDelay, isAbortError, throwIfAborted } from "./abort";
 import { uploadToRevana } from "./revana-files";
-import { characterAnchorPrompt, characterLookFromPhotoPrompt, characterLookFromTextPrompt, characterLookPrompt, characterLookRevisionPrompt, labeledReferencePrompt, locationPlatePrompt, openingFrameCharacters, packedScenePrompt, sceneFramePrompt, type PromptRef } from "./style";
-import { clockBeatSeconds, exactFilmParts, fitPartsToBudget, fitSpokenScenes, packScenesIntoParts, sceneDurationFloor, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot, splitIntoEqualTakes, takeMaxSeconds } from "./timing";
+import { characterAnchorPrompt, characterLookFromPhotoPrompt, characterLookFromTextPrompt, characterLookPrompt, characterLookRevisionPrompt, labeledReferencePrompt, locationPlatePrompt, openingFrameCharacters, packedScenePrompt, promptSceneNumbers, sceneFramePrompt, type PromptRef } from "./style";
+import { clockBeatSeconds, exactFilmParts, fitPartsToBudget, fitSpokenScenes, packScenesIntoParts, sceneBreaks, sceneDurationFloor, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot, splitIntoEqualTakes, takeMaxSeconds } from "./timing";
 import { ensureSongWords, expandSongScenes } from "./song";
 import type { Batch, Character, Project, ReferenceAsset } from "./types";
 
@@ -561,12 +562,14 @@ function laterPartMustHaveVideo(project: Project, batch: Batch) {
 }
 
 async function ensureVoiceReference(project: Project, batch: Batch) {
-  if (!realisticProseCast(project) || !previousStoryBatch(project, batch)) return;
+  if (!storyClipCast(project) || !previousStoryBatch(project, batch)) return;
+  const animated = !realisticProseCast(project);
   const earlier = [...project.batches].filter((item) => item.index < batch.index && durableVideoSrc(item));
-  const plan = chooseVoiceSpans(
-    peopleNeeded(project, batch),
-    earlier.map((part) => ({ index: part.index, voices: part.voiceCuts || part.seenContinuity || "", duration: part.duration || 0 })),
-  );
+  const voices = earlier.map((part) => ({ index: part.index, voices: part.voiceCuts || part.seenContinuity || "", duration: part.duration || 0 }));
+  // An animated person already has a portrait, so only those who speak in this part need a clip.
+  const plan = chooseVoiceSpans(animated ? speakersInPart(project, batch) : peopleNeeded(project, batch), voices);
+  const narrator = animated && narratorInPart(project, batch) ? chooseNarratorSpan(voices) : undefined;
+  if (narrator) plan.push(narrator);
   if (plan.length) {
     const key = createHash("sha256")
       .update(`voice-first|${plan.map((span) => `${span.partIndex}:${span.name}:${span.ranges.map((range) => `${range.start.toFixed(2)}-${range.end.toFixed(2)}`).join("+")}`).join("|")}`)
@@ -584,7 +587,7 @@ async function ensureVoiceReference(project: Project, batch: Batch) {
         relativeParts: [project.id, "voices", `part-${String(batch.index).padStart(2, "0")}-${slugify(span.name)}.mp4`],
         contentType: "video/mp4",
       });
-      refs.push({ name: span.name, publicPath: saved.publicPath, remoteUrl: saved.publicPath });
+      refs.push({ name: span.name, publicPath: saved.publicPath, remoteUrl: saved.publicPath, ...(span === narrator ? { narrator: true } : {}) });
     }
     if (refs.length) {
       batch.voiceRefs = refs;
@@ -593,7 +596,8 @@ async function ensureVoiceReference(project: Project, batch: Batch) {
       return;
     }
   }
-  await ensureFallbackVoiceReference(project, batch, earlier);
+  // Without a speaking cut, an animated part still gets the short clip of the previous part.
+  if (!animated) await ensureFallbackVoiceReference(project, batch, earlier);
 }
 
 async function ensureFallbackVoiceReference(project: Project, batch: Batch, earlier: Batch[]) {
@@ -656,17 +660,27 @@ function speakersInPart(project: Project, batch: Batch) {
   return names;
 }
 
+function narratorInPart(project: Project, batch: Batch) {
+  return batch.sceneIndexes.some((index) =>
+    (project.scenes.find((item) => item.index === index)?.dialogue || []).some(
+      (line) => line.line?.trim() && /^(?:narrator|voice-?over|vo)$/i.test((line.speaker || "").trim()),
+    ),
+  );
+}
+
 async function ensureSpeakingCuts(project: Project, batch: Batch) {
-  if (!realisticProseCast(project)) return;
+  if (!storyClipCast(project)) return;
   const src = durableVideoSrc(batch);
   if (!src) return;
   const names = speakersInPart(project, batch);
+  const animated = !realisticProseCast(project);
+  const narrator = animated && narratorInPart(project, batch);
   const key = createHash("sha256")
-    .update(`${src}\nspeak-cuts-v2\n${names.join("|")}`)
+    .update(`${src}\nspeak-cuts-v2\n${names.join("|")}${narrator ? "|narrator" : ""}`)
     .digest("hex")
     .slice(0, 20);
   if (batch.voiceCutKey === key && batch.voiceCuts) return;
-  if (!names.length) {
+  if (!names.length && !narrator) {
     batch.voiceCuts = "VOICES: none";
     batch.voiceCutKey = key;
     batch.voiceCutAttempts = 0;
@@ -674,7 +688,7 @@ async function ensureSpeakingCuts(project: Project, batch: Batch) {
   }
   if ((batch.voiceCutAttempts || 0) >= 2) return;
   try {
-    batch.voiceCuts = await watchSpeakingCuts(await readPublicFile(src), names, batch.duration || 0);
+    batch.voiceCuts = await watchSpeakingCuts(await readPublicFile(src), names, batch.duration || 0, animated ? { narrator, lines: spokenInPart(project, batch) } : {});
     batch.voiceCutKey = key;
     batch.voiceCutAttempts = 0;
     console.info("speaking cuts", project.id, batch.index, batch.voiceCuts);
@@ -683,6 +697,64 @@ async function ensureSpeakingCuts(project: Project, batch: Batch) {
     console.warn("speaking cuts", project.id, batch.index, error instanceof Error ? error.message : error);
   }
   await saveProject(project);
+}
+
+function spokenInPart(project: Project, batch: Batch) {
+  return batch.sceneIndexes
+    .flatMap((index) => project.scenes.find((item) => item.index === index)?.dialogue || [])
+    .filter((line) => line.line?.trim())
+    .map((line) => `${line.speaker}: "${line.line.trim()}"`)
+    .join("\n");
+}
+
+const MAX_STILL_ATTEMPTS = 2;
+
+function wantsStills(project: Project, batch: Batch) {
+  return storyClipCast(project) && !realisticProseCast(project) && !batch.faceRefsDropped;
+}
+
+function stillsKey(project: Project, previous: Batch, batch: Batch) {
+  return createHash("sha256").update(`${durableVideoSrc(previous)}\nstills-v1\n${batch.sceneIndexes.join(",")}`).digest("hex").slice(0, 20);
+}
+
+function stillsPending(project: Project, previous: Batch, batch: Batch) {
+  return wantsStills(project, batch) && batch.stillsKey !== stillsKey(project, previous, batch) && (batch.stillsAttempts || 0) < MAX_STILL_ATTEMPTS;
+}
+
+// Frames of the finished part that show this part its places, people and positions. A film is never held back for them.
+async function ensureStills(project: Project, previous: Batch, batch: Batch) {
+  if (!stillsPending(project, previous, batch)) return;
+  const key = stillsKey(project, previous, batch);
+  batch.stillsAttempts = (batch.stillsAttempts || 0) + 1;
+  try {
+    const next = batch.sceneIndexes
+      .map((index) => project.scenes.find((item) => item.index === index))
+      .filter((scene): scene is NonNullable<typeof scene> => Boolean(scene))
+      .map((scene) => ({ index: scene.index, place: scene.location || "", people: charactersPresent(project, scene), action: scene.summary || scene.title || "" }));
+    const people = [...new Set(next.flatMap((scene) => scene.people))];
+    const chosen = await chooseStills(await readPublicFile(durableVideoSrc(previous)), {
+      people,
+      seen: partOutline(project, previous),
+      next,
+    });
+    const stills = await Promise.all(
+      chosen.map(async ({ pick, image }, position): Promise<StillRef> => {
+        const saved = await storeGeneratedFile({
+          project,
+          buffer: image,
+          relativeParts: [project.id, "stills", `part-${String(batch.index).padStart(2, "0")}-${key.slice(0, 6)}-${String(position + 1).padStart(2, "0")}.jpg`],
+          contentType: "image/jpeg",
+        });
+        return { ...pick, publicPath: saved.publicPath };
+      }),
+    );
+    batch.stills = stills;
+    batch.stillsKey = key;
+    console.info("stills", project.id, batch.index, stills.map((still) => `${still.kind} ${still.name} ${still.frame}`).join(" | "));
+  } catch (error) {
+    console.warn("stills", project.id, batch.index, error instanceof Error ? error.message : error);
+  }
+  await saveSoon(project);
 }
 
 async function ensureVoiceIndex(project: Project, next: Batch) {
@@ -856,8 +928,18 @@ async function stepStoryParts(project: Project): Promise<StepResult> {
           return { ready: false };
         }
       } else if (storyClipCast(project)) {
-        const earlier = await ensureVoiceIndex(project, batch);
+        // Three looks at the same finished part, at once: the customer is waiting.
+        const done = batches.filter((part) => part.index < batch.index && durableVideoSrc(part));
+        const [earlier] = await Promise.all([
+          ensureVoiceIndex(project, batch),
+          Promise.all(done.map((part) => ensureSpeakingCuts(project, part))),
+          ensureStills(project, previous, batch),
+        ]);
         if (earlier.some((part) => !part.seenContinuity?.trim() && (part.seenAttempts || 0) < 2)) return { ready: false };
+        if (earlier.some((part) => (speakersInPart(project, part).length || narratorInPart(project, part)) && !part.voiceCuts && (part.voiceCutAttempts || 0) < 2)) {
+          return { ready: false };
+        }
+        if (stillsPending(project, previous, batch)) return { ready: false };
       } else {
         await ensureRenderedContinuity(project, previous, batch);
         if (!previous.seenContinuity?.trim() && (previous.seenAttempts || 0) < 2) return { ready: false };
@@ -885,7 +967,8 @@ async function stepStoryParts(project: Project): Promise<StepResult> {
         return { ready: false };
       }
     }
-    const hasVoiceRef = savedVoiceRefs(batch).length > 0;
+    // The narrator's clip does not show the people, so it does not replace the clip of the previous part.
+    const hasVoiceRef = savedVoiceRefs(batch).some((item) => !item.narrator);
     if (previous && !realisticProseCast(project) && !hasVoiceRef && !tailUrl(previous) && (previous.tailAttempts || 0) < 2) {
       previous.tailAttempts = (previous.tailAttempts || 0) + 1;
       try {
@@ -906,7 +989,7 @@ async function stepStoryParts(project: Project): Promise<StepResult> {
     ) {
       batch.promptReady = false;
     }
-    const handoffReady = savedVoiceRefs(batch).length
+    const handoffReady = hasVoiceRef
       ? /Match this face and this voice|short cut of the previous part|seen in @Video\d+/i.test(batch.videoPrompt || "")
       : realisticProseCast(project)
         ? !laterPartMustHaveVideo(project, batch)
@@ -1573,11 +1656,15 @@ async function stableCharacterVideos(project: Project, abortSignal?: AbortSignal
 }
 
 async function speakerVideoRefs(project: Project, batch: Batch, abortSignal?: AbortSignal): Promise<PromptRef[]> {
-  if (!realisticProseCast(project)) return [];
+  if (!storyClipCast(project)) return [];
+  const animated = !realisticProseCast(project);
+  if (animated && batch.faceRefsDropped) return [];
   const entries: PromptRef[] = [];
   for (const ref of savedVoiceRefs(batch)) {
     const url = await resolveUploadUrl(ref.remoteUrl, ref.publicPath, abortSignal);
-    if (url) entries.push({ url, kind: "video", name: ref.name, notes: "speaker" });
+    if (!url) continue;
+    if (ref.narrator) entries.push({ url, kind: "narrator", name: ref.name });
+    else entries.push({ url, kind: "video", name: ref.name, notes: animated ? "voice" : "speaker" });
   }
   return entries;
 }
@@ -1742,7 +1829,9 @@ async function collectLongformReferences(project: Project, batch: Batch, abortSi
   await appendNeededPackshots(project, imageEntries, batch.sceneIndexes, abortSignal);
   await ensureCarriedProducts(project, imageEntries, batch.sceneIndexes, abortSignal);
   dropUnusedPackshots(project, imageEntries, batch.sceneIndexes);
-  const videoEntries = await stableCharacterVideos(project, abortSignal);
+  const voices = await speakerVideoRefs(project, batch, abortSignal);
+  if (voices.some((entry) => entry.kind === "video")) return { imageEntries, videoEntries: voices };
+  const videoEntries = [...(await stableCharacterVideos(project, abortSignal)), ...voices];
   const tail = batch.faceRefsDropped ? undefined : await previousTailRef(project, batch, abortSignal);
   return { imageEntries, videoEntries: tail ? [...videoEntries.slice(0, MAX_ANCHOR_VIDEOS - 1), tail] : videoEntries.slice(0, MAX_ANCHOR_VIDEOS) };
 }
@@ -1838,7 +1927,7 @@ export function planSeedanceBatches(project: Project) {
         takeMaxSeconds(project),
       );
   if (packed && project.videoModel === "happywan") {
-    packed.parts = splitIntoEqualTakes(project.scenes.map((scene) => scene.index), packed.seconds, target, takeMaxSeconds(project));
+    packed.parts = splitIntoEqualTakes(project.scenes.map((scene) => scene.index), packed.seconds, target, takeMaxSeconds(project), sceneBreaks(project.scenes));
   }
   if (packed) {
     project.scenes.forEach((scene) => {
@@ -1908,6 +1997,8 @@ export function planSeedanceBatches(project: Project) {
       videoPublicPath: prior?.videoPublicPath,
       videoRemoteUrl: prior?.videoRemoteUrl,
       kieVideoTaskId: prior?.kieVideoTaskId,
+      stills: prior?.stills,
+      stillsKey: prior?.stillsKey,
       seenContinuity: prior?.seenContinuity,
       seenContinuityKey: prior?.seenContinuityKey,
       seenAttempts: prior?.seenAttempts,
@@ -1966,6 +2057,19 @@ async function submitStoryBatch(project: Project, batch: Batch, onStatus: Status
   if (laterPartMustHaveVideo(project, batch) && !videoEntries.length) {
     throw new Error("This part needs a reference video from the part before it.");
   }
+  // A part that keeps failing goes on without the frames, in case one of them is the reason.
+  const stills = wantsStills(project, batch) && (batch.attempts || 0) < 3 ? batch.stills || [] : [];
+  const stillUrls: string[] = [];
+  const attached: StillRef[] = [];
+  for (const still of stills) {
+    const url = await resolveUploadUrl(undefined, still.publicPath, abortSignal);
+    if (!url) continue;
+    stillUrls.push(url);
+    attached.push(still);
+  }
+  if (wantsStills(project, batch)) {
+    batch.videoPrompt = withStillFrames(batch.videoPrompt, attached, imageEntries.length, promptSceneNumbers(project, batch.sceneIndexes, batch.duration));
+  }
   batch.continuityFlags = continuityFlags(project, batch.sceneIndexes);
   if (batch.continuityFlags.length) console.info("continuity", project.id, batch.index, batch.continuityFlags);
   batch.status = "generating_video";
@@ -1980,7 +2084,7 @@ async function submitStoryBatch(project: Project, batch: Batch, onStatus: Status
     prompt: batch.videoPrompt,
     duration: batch.duration,
     aspectRatio: normalizeAspectRatio(project.aspectRatio),
-    referenceImageUrls: imageEntries.map((item) => item.url),
+    referenceImageUrls: [...imageEntries.map((item) => item.url), ...stillUrls],
     referenceVideoUrls: videoEntries.map((item) => item.url),
     referenceAudioUrls: project.song && audioUrls.length ? audioUrls : undefined,
     generateAudio: project.song ? project.song.performance === "lipsync" : true,

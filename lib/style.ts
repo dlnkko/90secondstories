@@ -1297,10 +1297,18 @@ function buildTags(project: Project, images: PromptRef[], videos: PromptRef[]) {
     const key = item.name.trim().toLowerCase();
     if (item.kind === "narrator") {
       narratorTag = tag;
-      refs.push(`${tag} is the narrator voice. Off screen.`);
+      refs.push(`${tag} is the narrator voice. Off screen. Every narrator line keeps this same voice. Use only its sound: none of its pictures appear in this part.`);
     } else if (item.kind === "character" && key) people.set(key, tag);
     else if (item.kind === "previous") {
       refs.push(`${tag} is the previous part. This part starts after it.`);
+    }
+    else if (item.kind === "video" && item.notes === "voice" && item.name.trim()) {
+      // Animated people keep their portrait as their tag. The clip adds how they sound and move.
+      const portrait = images.findIndex((image) => image.kind === "character" && image.name.trim().toLowerCase() === key);
+      if (portrait < 0) people.set(key, tag);
+      refs.push(
+        `${tag} is ${item.name.trim()}${portrait < 0 ? "" : ` (@Image${portrait + 1})`} speaking in the previous part. Match this face and this voice exactly: every line ${item.name.trim()} says has this same voice, pitch, accent and way of speaking. Clothes follow this part. Do not replay the action in this clip or repeat its words.`,
+      );
     }
     else if (item.kind === "video" && item.notes === "speaker" && item.name.trim()) {
       people.set(key, tag);
@@ -2552,17 +2560,8 @@ function songAudioDirection(lipsync: boolean, continues: boolean) {
     .join(" ");
 }
 
-function simpleScenePrompt(options: CompactPromptOptions) {
-  const { project, sceneIndexes } = options;
-  const prose = castInWords(project);
-  const images = options.images || [];
-  const { people, refs, swaps, narratorTag } = buildTags(project, images, options.videos || []);
-  const speakerLines = refs.filter((line) => /Match this face and this voice/i.test(line));
-  const tailLine = speakerLines.length
-    ? ""
-    : refs.find((line) => /last 5 seconds|short cut of the previous part/i.test(line)) || "";
-  const previousLine = refs.find((line) => /this part starts after it/i.test(line)) || "";
-  const characterVideos = (options.videos || []).some((item) => item.kind === "character");
+// The shots of a part, in order. Each one is a numbered SCENE in the prompt.
+function plannedShots(project: Project, sceneIndexes: number[], maxSeconds?: number) {
   const scenes = sceneIndexes.map((index) => sceneByIndex(project, index));
   const song = Boolean(project.song);
   const speechFloors = scenes.map((scene) =>
@@ -2572,22 +2571,8 @@ function simpleScenePrompt(options: CompactPromptOptions) {
         ? Math.max(2, Math.round(sceneSpeechFloor(scene)))
         : 2,
   );
-  const seconds = fittedSeconds(scenes, options.maxSeconds, speechFloors);
-  const shots = continuityPass(project);
-  const locationTags = images.map((item, index) => (item.kind === "location" ? `@Image${index + 1}` : "")).filter(Boolean);
-  const narrated = scenes.some((scene) => (scene?.dialogue || []).some((line) => line.speaker && isVoiceoverSpeaker(project, line.speaker)));
-  const continues = Boolean(project.scenes.length && sceneIndexes[0] !== project.scenes[0]?.index);
-  const usedCameras: string[] = [];
-  const saidAlready = new Set<string>();
-  const lineKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const positions = new Map<string, string>();
-  const openedPlaces = new Set<string>();
-  const seen = previousSeenCard(project, sceneIndexes);
-  const productKept = productCarryIndexes(project, sceneIndexes, seen);
-  const clothesKept = clothesCarryIndexes(project, sceneIndexes, seen);
-  const poseAt = poseCarryIndex(project, sceneIndexes, seen);
-
-  const flat = sceneIndexes.flatMap((index, i) => {
+  const seconds = fittedSeconds(scenes, maxSeconds, speechFloors);
+  return sceneIndexes.flatMap((index, i) => {
     const scene = scenes[i];
     const action =
       scene?.summary?.trim() ||
@@ -2619,6 +2604,46 @@ function simpleScenePrompt(options: CompactPromptOptions) {
       shotCount: planned.length,
     }));
   });
+}
+
+/** Which SCENE numbers of this part's prompt show each scene of the film. */
+export function promptSceneNumbers(project: Project, sceneIndexes: number[], maxSeconds?: number) {
+  const numbers = new Map<number, number[]>();
+  plannedShots(project, sceneIndexes, maxSeconds).forEach((item, position) => {
+    numbers.set(item.index, [...(numbers.get(item.index) || []), position + 1]);
+  });
+  return numbers;
+}
+
+function simpleScenePrompt(options: CompactPromptOptions) {
+  const { project, sceneIndexes } = options;
+  const prose = castInWords(project);
+  const images = options.images || [];
+  const { people, refs, swaps, narratorTag } = buildTags(project, images, options.videos || []);
+  const voiceLines = refs.filter((line) => /Match this face and this voice/i.test(line));
+  const speakerLines = [...voiceLines, ...refs.filter((line) => /is the narrator voice/i.test(line))];
+  const tailLine = voiceLines.length
+    ? ""
+    : refs.find((line) => /last 5 seconds|short cut of the previous part/i.test(line)) || "";
+  const previousLine = refs.find((line) => /this part starts after it/i.test(line)) || "";
+  const characterVideos = (options.videos || []).some((item) => item.kind === "character");
+  const scenes = sceneIndexes.map((index) => sceneByIndex(project, index));
+  const song = Boolean(project.song);
+  const shots = continuityPass(project);
+  const locationTags = images.map((item, index) => (item.kind === "location" ? `@Image${index + 1}` : "")).filter(Boolean);
+  const narrated = scenes.some((scene) => (scene?.dialogue || []).some((line) => line.speaker && isVoiceoverSpeaker(project, line.speaker)));
+  const continues = Boolean(project.scenes.length && sceneIndexes[0] !== project.scenes[0]?.index);
+  const usedCameras: string[] = [];
+  const saidAlready = new Set<string>();
+  const lineKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const positions = new Map<string, string>();
+  const openedPlaces = new Set<string>();
+  const seen = previousSeenCard(project, sceneIndexes);
+  const productKept = productCarryIndexes(project, sceneIndexes, seen);
+  const clothesKept = clothesCarryIndexes(project, sceneIndexes, seen);
+  const poseAt = poseCarryIndex(project, sceneIndexes, seen);
+
+  const flat = plannedShots(project, sceneIndexes, options.maxSeconds);
   const cutSeconds = fittedSeconds(
     flat.map((item) => ({ estimatedSeconds: item.shot.seconds }) as Scene),
     options.maxSeconds,

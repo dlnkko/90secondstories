@@ -215,7 +215,11 @@ export type Batch = {
   tailRemoteUrl?: string;
   tailCutKey?: string;
   tailAttempts?: number;
-  voiceRefs?: Array<{ name: string; publicPath: string; remoteUrl: string }>;
+  voiceRefs?: Array<{ name: string; publicPath: string; remoteUrl: string; narrator?: boolean }>;
+  // Frames of the part before this one: its places, people and positions.
+  stills?: import("./still-frames").StillRef[];
+  stillsKey?: string;
+  stillsAttempts?: number;
   voiceRefKey?: string;
   voiceCuts?: string;
   voiceCutKey?: string;

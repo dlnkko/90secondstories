@@ -59,6 +59,7 @@ NARRATOR (V.O.)
 THE SHAPE
 - 13 to 16 scenes for 90 seconds. Vary them: quick ones for action and comedy, longer ones for a conversation or a feeling.
 - Keep the order of the source. Start with the person already in the middle of something, in the first place the source names. Do not open on a second person before the story reaches them.
+- The film is made in two halves. The scene that starts the second half, with about half of the spoken words before it, opens in another place or at another time that the story allows: later that night, the next day, another room of the same building. Never cut a conversation in two there. Write the time in its heading and say it in its first action sentence.
 - The moment that changed everything gets the most room.
 - What the source says happened afterward, the years, the marriage, what was kept or never finished, belongs to the narrator in the last two or three scenes. Never leave it only in the action text, because nobody reads that. The source's strongest closing fact is the last line heard, over one held picture of the people or the object it is about.
 

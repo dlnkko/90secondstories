@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import { getSecrets } from "./config";
-import { speakingCutLine, speakingCutsTooLong } from "./seen-continuity";
+import { narratorCutLine, speakingCutLine, speakingCutsTooLong } from "./seen-continuity";
 
 const GEMINI_MODEL = "gemini-3.8-flash";
 const WATCH_BYTES = 8 * 1024 * 1024;
@@ -163,7 +163,7 @@ export async function watchRenderedPart(video: Buffer, context: string, options?
             ],
           },
         ],
-        generationConfig: { temperature: 0.1, maxOutputTokens: options?.describeLooks ? 1100 : 600 },
+        generationConfig: { temperature: 0.1, maxOutputTokens: 4096 },
       }),
     },
   );
@@ -182,26 +182,36 @@ export async function watchRenderedPart(video: Buffer, context: string, options?
   return text.slice(0, options?.describeLooks ? 2200 : 1500);
 }
 
-export async function watchSpeakingCuts(video: Buffer, names: string[], durationSeconds: number) {
+// lines is what each person says in this part, in order. narrator also asks for a moment where only the narrator is heard.
+export async function watchSpeakingCuts(video: Buffer, names: string[], durationSeconds: number, options: { lines?: string; narrator?: boolean } = {}) {
   const key = getSecrets().geminiApiKey;
   if (!key) throw new Error("GEMINI_API_KEY is missing.");
   const people = [...new Set(names.map((name) => name.trim()).filter(Boolean))];
-  if (!people.length) return "VOICES: none";
+  if (!people.length && !options.narrator) return "VOICES: none";
   const clip = await videoForSpeech(video);
+  const script = [
+    options.lines ? `What is said in this video, in order:\n${options.lines}\nUse these lines to know whose voice it is. Prefer the longest line of each person. Only that person is heard during their range: no other voice and no narrator.` : "",
+    options.narrator
+      ? "Add a third line, NARRATOR: start-end. It is 3 to 4 seconds where only the off-screen narrator is heard and nobody on screen is talking. The narrator is not one of the people. Write NARRATOR: none if there is no such moment."
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
   const duration = Math.max(1, Math.round(durationSeconds || 0));
   const ask = (extra: string, thinking: boolean) =>
-    requestSpeakingCuts(key, clip, people, duration, extra, thinking).catch((error) => {
+    requestSpeakingCuts(key, clip, people, duration, [script, extra].filter(Boolean).join("\n"), thinking).catch((error) => {
       const message = error instanceof Error ? error.message : "";
-      if (thinking && /thinking|budget|unknown field/i.test(message)) return requestSpeakingCuts(key, clip, people, duration, extra, false);
+      if (thinking && /thinking|budget|unknown field/i.test(message)) return requestSpeakingCuts(key, clip, people, duration, [script, extra].filter(Boolean).join("\n"), false);
       throw error;
     });
   let text = await ask("", true);
   if (speakingCutsTooLong(text)) {
     text = await ask("A range was longer than 4 seconds. Each VOICES range is at most 4 seconds. Each LOOKS range is 3 to 4 seconds.", true);
   }
-  const line = speakingCutLine(text, duration);
+  const narrator = options.narrator ? narratorCutLine(text, duration) : "";
+  const line = people.length ? speakingCutLine(text.replace(/(?:^|\n)\s*NARRATOR\s*:[^\n]*/gi, ""), duration) : "VOICES: none";
   if (!line) throw new Error("Couldn't find a speaking cut.");
-  return line;
+  return [line, narrator].filter(Boolean).join("\n");
 }
 
 async function requestSpeakingCuts(key: string, clip: Buffer, names: string[], duration: number, extra: string, thinking: boolean) {
@@ -224,7 +234,7 @@ async function requestSpeakingCuts(key: string, clip: Buffer, names: string[], d
                   "VOICES is while their mouth is moving and their voice is heard. Use the real length, even when the line is under 2 seconds. Never longer than 4 seconds.",
                   "LOOKS is a separate moment where that same person is visible and the face is clear, even if they are silent. Use it when the line is short. Each LOOKS range is 3 to 4 seconds.",
                   "Skip anyone who never appears. Do not return the whole scene.",
-                  "Reply with these two lines and nothing else:",
+                  "Reply with these lines and nothing else:",
                   "VOICES: Name start-end, Name start-end",
                   "LOOKS: Name start-end, Name start-end",
                   "Times are seconds from the start of this video. Example shape only: VOICES: Sam 8.2-9.6",

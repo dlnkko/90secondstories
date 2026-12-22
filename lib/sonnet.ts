@@ -62,7 +62,7 @@ async function postWithFallback(body: Record<string, unknown>, signal: AbortSign
   }
 }
 
-export async function sonnetText(system: string, user: string, options?: { maxTokens?: number; signal?: AbortSignal; effort?: boolean }) {
+export async function sonnetText(system: string, user: string | Array<Record<string, unknown>>, options?: { maxTokens?: number; signal?: AbortSignal; effort?: boolean }) {
   const content = await postWithFallback(
     {
       max_tokens: options?.maxTokens ?? 8000,
