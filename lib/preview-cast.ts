@@ -1,10 +1,13 @@
 import { geminiJson } from "./gemini";
 import { generateCharacterLook } from "./pipeline";
+import { PREVIEW_PEOPLE } from "./price";
 import { saveProject } from "./store";
 import type { Project } from "./types";
 
-// The free preview only draws the people the customer named, up to three. At about $0.03 a picture it costs about $0.10 at most and Gemini's few cents.
-export const MAX_PREVIEW_PEOPLE = 3;
+// The free preview only draws the first three people the customer named. The payment draws the rest. At about $0.03 a picture it costs about $0.10 at most and Gemini's few cents.
+export function previewPeople(project: Project) {
+  return project.characters.filter((character) => !character.isExtra).slice(0, PREVIEW_PEOPLE);
+}
 
 const LOOK_RULES = `You prepare character pictures for a short animated film about a family's true memory. The customer told the story and named the main people. For each person, return what the picture team needs.
 
@@ -49,13 +52,11 @@ async function prepareCast(project: Project, signal: AbortSignal) {
 export async function drawPreviewCast(project: Project, signal: AbortSignal) {
   if (!project.castPrepared) await prepareCast(project, signal);
   for (let pass = 0; pass < 2; pass += 1) {
-    const missing = project.characters.filter(
-      (character) => !character.isExtra && !character.portraitRemoteUrl && !character.portraitPublicPath,
-    );
+    const missing = previewPeople(project).filter((character) => !character.portraitRemoteUrl && !character.portraitPublicPath);
     if (!missing.length) return;
     await Promise.allSettled(missing.map((character) => generateCharacterLook(project, character, () => undefined, signal)));
     signal.throwIfAborted();
   }
-  const failed = project.characters.filter((character) => !character.isExtra && !character.portraitPublicPath);
+  const failed = previewPeople(project).filter((character) => !character.portraitPublicPath);
   if (failed.length) throw new Error(`Couldn't draw ${failed.map((character) => character.name).join(", ")}.`);
 }

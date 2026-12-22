@@ -9,16 +9,17 @@ import { driveProduce } from "./produce";
 import { emptySlot, syncReferenceInclusion } from "./refs";
 import { structureScript } from "./script-structure";
 import { createId, slugify } from "./ids";
-import { drawPreviewCast, MAX_PREVIEW_PEOPLE } from "./preview-cast";
+import { drawPreviewCast, previewPeople } from "./preview-cast";
+import { filmPrice, MAX_PEOPLE } from "./price";
 import { createProject, getProject, resetStoryboard, saveProject } from "./store";
 import { ensureStoryBrief } from "./story-brief";
-import type { Project } from "./types";
+import type { Character, Project } from "./types";
 import { projectDeliveredSrc } from "./video-jobs";
 import { claimProject, planningProjectIds, saveClaimedProject, workerEnabled } from "./worker-db";
 
 // Every film is the same length, whatever the customer writes.
 export const STORY_SECONDS = 90;
-export const MAX_PHOTOS = 5;
+export const MAX_PHOTOS = MAX_PEOPLE;
 const OWNER = "stories";
 
 export type StoryStyle = "pixar" | "claymation";
@@ -34,13 +35,13 @@ export class StoryInputError extends Error {}
 export async function createStory(input: { text: string; style: StoryStyle; photos: StoryPhoto[]; people?: StoryPerson[] }) {
   const text = input.text.trim();
   if (text.length < 40) throw new StoryInputError("Tell us a little more about what happened.");
-  if (text.length > 8_000) throw new StoryInputError("That story is too long.");
+  if (text.length > 12_000) throw new StoryInputError("That story is too long.");
   if (input.photos.length > MAX_PHOTOS) throw new StoryInputError(`Add up to ${MAX_PHOTOS} photos.`);
   const people = (input.people?.length ? input.people : input.photos.map((photo, index) => ({ name: photo.name, about: "", photo: index })))
     .map((person) => ({ ...person, name: person.name.replace(/\s+/g, " ").trim().slice(0, 60), about: person.about.replace(/\s+/g, " ").trim().slice(0, 300) }))
     .filter((person) => person.name);
   if (!people.length) throw new StoryInputError("Add at least one person.");
-  if (people.length > MAX_PREVIEW_PEOPLE) throw new StoryInputError(`Add up to ${MAX_PREVIEW_PEOPLE} main people.`);
+  if (people.length > MAX_PEOPLE) throw new StoryInputError(`Add up to ${MAX_PEOPLE} main people.`);
   for (const photo of input.photos) {
     if (!PHOTO_EXT[photo.mime]) throw new StoryInputError("Use a JPG, PNG or WEBP photo.");
     if ((imagePixelCount(photo.buffer) || 0) < MIN_IMAGE_PIXELS) throw new StoryInputError(IMAGE_TOO_SMALL);
@@ -55,6 +56,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   project.planStage = "looks";
   // The script names the film after the payment. Until then the page says "Meet your cast".
   project.title = "";
+  project.mainPeople = people.map((person) => person.name);
   const slots: string[] = [];
   for (const photo of input.photos) {
     const slot = emptySlot("character");
@@ -100,7 +102,7 @@ async function runStage(project: Project, signal: AbortSignal) {
   if (project.planStage === "looks") {
     await drawPreviewCast(project, signal);
   } else if (project.planStage === "script") {
-    project.scriptText = await structureScript(project.scriptSource || project.scriptText, STORY_SECONDS);
+    project.scriptText = await structureScript(project.scriptSource || project.scriptText, STORY_SECONDS, project.mainPeople);
     project.targetDurationSeconds = STORY_SECONDS;
   } else if (project.planStage === "reading") {
     await ensureStoryBrief(project, signal);
@@ -149,13 +151,17 @@ export async function planStory(storyId: string) {
   }
 }
 
+const drawn = (character: Character) => Boolean(character.portraitRemoteUrl || character.portraitPublicPath);
+
 function looksReady(project: Project) {
   const leads = leadCharacters(project);
-  return leads.length > 0 && leads.every((character) => Boolean(character.portraitRemoteUrl || character.portraitPublicPath));
+  return leads.length > 0 && leads.every(drawn);
 }
 
+// The preview shows the first people. The others are drawn after the payment.
 export function previewReady(project: Project) {
-  return project.planStage !== "looks" && looksReady(project);
+  const shown = previewPeople(project);
+  return project.planStage !== "looks" && shown.length > 0 && shown.every(drawn);
 }
 
 // The script, the scenes and the rest of the cast, written after the payment.
@@ -173,7 +179,7 @@ async function startPaidStory(storyId: string) {
     const project = await getProject(storyId);
     if (!project) throw new Error("The story for this payment is missing.");
     if (project.keepGenerating || projectDeliveredSrc(project)) return;
-    if (!previewReady(project)) throw new Error("The story was paid before its preview was ready.");
+    if (!project.filmPlanRequested && !previewReady(project)) throw new Error("The story was paid before its preview was ready.");
     if (!filmPlanned(project)) {
       if (!project.filmPlanRequested) {
         // The worker writes the script, the scenes and the rest of the cast, then this starts the film.
@@ -292,6 +298,7 @@ export function publicStory(project: Project, order: Order | null) {
     id: project.id,
     title: project.title,
     status,
+    price: filmPrice(project.mainPeople?.length),
     characters: leadCharacters(project).map((character) => ({
       name: character.name,
       image: character.portraitPublicPath || character.portraitRemoteUrl || "",

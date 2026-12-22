@@ -12,7 +12,7 @@ export async function geminiJson<T>(instructions: string, input: string, signal?
   } catch (error) {
     if (signal?.aborted) throw error;
     console.warn("small job on Claude", error instanceof Error ? error.message : error);
-    const text = await sonnetText(instructions, `${input}\n\nReturn the JSON only.`, { maxTokens: 4096, effort: false, signal });
+    const text = await sonnetText(instructions, `${input}\n\nReturn the JSON only.`, { maxTokens: 8192, effort: false, signal });
     return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as T;
   }
 }
@@ -30,7 +30,7 @@ async function askGemini<T>(instructions: string, input: string, signal?: AbortS
       generationConfig: {
         temperature: 0.4,
         responseMimeType: "application/json",
-        maxOutputTokens: 4096,
+        maxOutputTokens: 8192,
         // Low thinking answers in about 5 seconds instead of 10 to 30.
         thinkingConfig: { thinkingLevel: "low" },
       },

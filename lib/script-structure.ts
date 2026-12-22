@@ -32,12 +32,14 @@ TYLER
 
 THE DIALOGUE
 - This film is acted, not only narrated. The people speak on screen, with their mouths moving, to each other. This is required, also when the source has no quoted words.
-- A 90 second film is full of talk. The characters have 14 to 18 spoken lines and say 125 to 155 words between them, in 10 to 13 of the scenes. Every main person who is able to speak has at least three lines.
+- A 90 second film is full of talk. The characters have 14 to 18 spoken lines and say 125 to 155 words between them, in 10 to 13 of the scenes. Every main person who is able to speak has at least three lines, or at least one line when there are more than four of them.
 - A line the source puts in quotation marks is said exactly like that by the person it belongs to.
 - When the source reports what someone said, that person says it on screen. "He said he would wait for her" becomes him saying "I'll wait for you." The narrator does not report it.
 - Otherwise write what these people would naturally say in that moment: a question, an answer, a joke, a worry, a tease. The line comes from who they are, what they want, and the event the source describes. It never adds a fact: no new name, date, place, job, promise, or event.
 - Build real conversations. One person says something, the other answers, and the first reacts, inside the same scene: most speaking scenes hold two lines, and the biggest moment holds three. A conversation moves: someone wants something, resists, teases, gives in, or finds out. Each line is 4 to 14 words, the way people talk. Nobody explains the story to the audience and nobody greets just to fill time.
-- Follow the feeling the source asks for. In a funny film the lines are funny because of the situation.
+- Follow the feeling the source asks for, also when it is described in the customer's own words. In a funny film the lines are funny because of the situation.
+- When the source names the moment that matters most, the film builds toward it and gives it the most screen time.
+- Who the film is for and what it should leave them with are not events: never show them as a scene. The narrator's closing line carries that message in plain words.
 - Write it as the name alone on its own line, then the sentence in quotation marks on the next line. No (V.O.) and no (O.S.). The speaker is in that scene and the action shows them there.
 JESSICA
 "You're still here?"
@@ -246,22 +248,33 @@ export function dialogueProblem(screenplay: string, seconds = 90) {
   return "";
 }
 
-export async function structureScript(source: string, seconds: number) {
+// The customer named these people, and may have paid for some of them, so a script without one is not finished.
+export function missingPeople(screenplay: string, people: string[]) {
+  const text = screenplay.toLowerCase();
+  return people.filter((name) => !text.includes(name.trim().toLowerCase()) && !text.includes(name.trim().toLowerCase().split(/\s+/)[0]));
+}
+
+export async function structureScript(source: string, seconds: number, people: string[] = []) {
   const story = normalizeVoiceoverCues(source).trim();
   if (!story) throw new Error("Missing script.");
   const text = `FILM LENGTH: ${seconds} seconds\n\n${story}`;
   if (text.length > 900_000) throw new Error("That document is too long to read in one pass.");
   let problem = "";
+  let down: unknown;
   for (const write of [geminiScreenplay, geminiScreenplay, claudeScreenplay]) {
+    // A busy model is not asked twice: the time left belongs to the other one.
+    if (write === down) continue;
     const note = problem ? `\n\nYOUR LAST DRAFT WAS REJECTED: ${problem} Write the whole screenplay again and follow THE DIALOGUE.` : "";
     try {
       const screenplay = quoteSpokenLines(await write(text, note)).trim();
       if (screenplay.length < 40) continue;
-      problem = dialogueProblem(screenplay, seconds);
+      const missing = missingPeople(screenplay, people);
+      problem = missing.length ? `${missing.join(", ")} never appears. Every person in the source's list of main people is in CAST and seen in at least one scene.` : dialogueProblem(screenplay, seconds);
       if (!problem) return screenplay;
       console.warn("screenplay rejected", problem);
     } catch (error) {
       // This model could not read the document. The next one tries.
+      down = write;
       console.warn("screenplay failed", error instanceof Error ? error.message : error);
     }
   }

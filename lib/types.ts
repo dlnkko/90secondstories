@@ -389,6 +389,10 @@ export type Project = {
   planStage?: "looks" | "script" | "reading" | "scenes" | "cast";
   // Gemini already wrote the preview people's looks.
   castPrepared?: boolean;
+  // The people the customer entered. The price and the script both follow it.
+  mainPeople?: string[];
+  // Whop plans opened for this story's price, besides the standard one.
+  checkoutPlanIds?: string[];
   // The script was started after payment. If it fails, the owner is told instead of starting it again.
   filmPlanRequested?: boolean;
   planAttempts?: number;

@@ -1,5 +1,6 @@
 import { WhopClient } from "@whop/sdk";
 import { Webhook } from "standardwebhooks";
+import { FILM_USD, filmPrice } from "./price";
 import { CANONICAL_ORIGIN } from "./site";
 
 function config() {
@@ -8,21 +9,38 @@ function config() {
     webhookSecret: process.env.WHOP_WEBHOOK_SECRET || "",
     companyId: process.env.WHOP_COMPANY_ID || "",
     planId: process.env.WHOP_PLAN_ID || "",
+    productId: process.env.WHOP_PRODUCT_ID || "prod_UGm5WoL0rFxKY",
   };
 }
 
-// The $39 payment link, carrying the story it pays for and returning to that story.
-export async function storyCheckoutUrl(storyId: string) {
-  const { apiKey, companyId, planId } = config();
+// The payment link, carrying the story it pays for and returning to that story. Extra people need a plan with their own price, which Whop creates once and then finds again.
+export async function storyCheckout(storyId: string, price: number) {
+  const { apiKey, companyId, planId, productId } = config();
   if (!apiKey || !companyId || !planId) throw new Error("Whop is not configured.");
   const session = await new WhopClient({ token: apiKey }).checkoutConfigurations.create({
     account_id: companyId,
-    variant_id: planId,
+    ...(price === FILM_USD
+      ? { variant_id: planId }
+      : {
+          variant: {
+            account_id: companyId,
+            product_id: productId,
+            billing_type: "one_time" as const,
+            release_method: "buy_now" as const,
+            visibility: "hidden" as const,
+            currency: "usd",
+            initial_price: price,
+            renewal_price: 0,
+            unlimited_stock: true,
+          },
+        }),
     metadata: { story_id: storyId },
     redirect_url: `${CANONICAL_ORIGIN}/story/${storyId}`,
   });
   if (!session.purchase_url) throw new Error("Whop returned no payment link.");
-  return session.purchase_url;
+  const plan = session.variant;
+  if (price !== FILM_USD && (!plan?.id || plan.initial_price !== price)) throw new Error("Whop returned another price.");
+  return { url: session.purchase_url, planId: plan?.id || planId };
 }
 
 type WhopPayment = {
@@ -41,13 +59,18 @@ export function readWhopEvent(payload: string, headers: Headers) {
   return new Webhook(key).verify(payload, Object.fromEntries(headers.entries())) as { type?: string; data?: WhopPayment };
 }
 
-// Only a finished payment for our own plan counts: the same business sells other, cheaper things.
-export function paidStory(event: { type?: string; data?: WhopPayment }, planId = config().planId) {
-  if (event.type !== "payment.succeeded" || !planId) return null;
+// A finished payment that names a story, and the plan it paid.
+export function storyPayment(event: { type?: string; data?: WhopPayment }) {
+  if (event.type !== "payment.succeeded") return null;
   const { data } = event;
   const plan = data?.variant_id || data?.plan_id || (typeof data?.plan === "string" ? data.plan : data?.plan?.id);
   const storyId = String(data?.metadata?.story_id || "");
   const paymentId = String(data?.id || "");
-  if (plan !== planId || !storyId || !paymentId) return null;
-  return { storyId, paymentId };
+  return plan && storyId && paymentId ? { storyId, paymentId, plan } : null;
+}
+
+// Only the plan opened for this story counts: the same business sells other, cheaper things, and a story with extra people costs more than the standard plan.
+export function planPaysFor(plan: string, story: { mainPeople?: string[]; checkoutPlanIds?: string[] }, planId = config().planId) {
+  if (filmPrice(story.mainPeople?.length) !== FILM_USD) return Boolean(story.checkoutPlanIds?.includes(plan));
+  return Boolean(planId) && plan === planId;
 }

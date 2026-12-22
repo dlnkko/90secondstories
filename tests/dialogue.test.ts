@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dialogueProblem, spokenOnScreen } from "../lib/script-structure";
+import { dialogueProblem, spokenOnScreen, missingPeople } from "../lib/script-structure";
 
 const scene = (cue: string, line: string) => `INT. BANK - NIGHT\n\nJessica looks up.\n\n${cue}\n"${line}"`;
 const script = (...scenes: string[]) => `DURATION: 90 seconds\n\nCAST:\nJESSICA - The boss.\nNARRATOR - Heard only.\n\n${scenes.join("\n\n")}`;
@@ -25,4 +25,10 @@ test("a film full of conversation is accepted, and a sparse one is not", () => {
 test("the words must fit in the film", () => {
   const long = scene("NARRATOR (V.O.)", "word ".repeat(120).trim());
   assert.match(dialogueProblem(script(long, ...spoken(18))), /too many to say in 90 seconds/);
+});
+
+test("a script without one of the customer's people is caught", () => {
+  const screenplay = "CAST\nROSA, 60.\nTOM, 8.\nINT. KITCHEN - DAY\nRosa hands Tom a plate.";
+  assert.deepEqual(missingPeople(screenplay, ["Rosa Martinez", "Tom"]), []);
+  assert.deepEqual(missingPeople(screenplay, ["Rosa", "Tom", "Ben"]), ["Ben"]);
 });

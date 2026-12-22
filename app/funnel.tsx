@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { EXTRA_PERSON_USD, INCLUDED_PEOPLE, MAX_PEOPLE, PREVIEW_PEOPLE } from "@/lib/price";
 import { SampleFilm, Sales } from "./sales";
+import { nameList, Spinner } from "./spinner";
 
 // The answers stay in this browser until the last step, which sends them to write the story and draw the characters.
 
@@ -10,21 +12,23 @@ type Person = { id: number; name: string; about: string; photo: string; file?: B
 type Style = "pixar" | "claymation";
 
 const MIN_STORY = 40;
-// The free preview draws these people. Anyone else in the story is still in the film.
-const MAX_PEOPLE = 3;
 const STARTERS = [
   { label: "My parents", text: "My parents met " },
   { label: "Our dog", text: "We got our dog " },
   { label: "A bad trip", text: "We were supposed to " },
 ];
 const FEELINGS = ["Funny", "Tender", "Adventurous", "Bittersweet"];
+const OTHER_FEELING = "Something else";
 const STYLES: { id: Style; label: string; text: string; image: string }[] = [
   { id: "pixar", label: "3D animated", text: "Soft light and expressive faces", image: "/samples/3d-cat.webp" },
   { id: "claymation", label: "Claymation", text: "Handmade, with fingerprints in the clay", image: "/samples/clay-cat.webp" },
 ];
-const STEPS = ["story", "people", "place", "details", "feeling", "style", "review"] as const;
+const STEPS = ["story", "people", "moment", "place", "details", "heart", "feeling", "style", "review"] as const;
 const PHOTO_SIDE = 1600;
-const QUESTIONS = 5;
+// The server takes about 4 MB in one upload, so many photos travel smaller.
+const MAX_PHOTOS_BYTES = 3_600_000;
+const SMALL_PHOTO_SIDE = 960;
+const QUESTIONS = STEPS.length - 2;
 const REVIEW = STEPS.indexOf("review");
 
 const primary = "min-h-14 rounded-xl bg-marigold px-7 text-lg font-bold text-ink hover:bg-marigold-dark";
@@ -37,10 +41,14 @@ export function Funnel() {
   const [error, setError] = useState("");
   const [story, setStory] = useState("");
   const [people, setPeople] = useState<Person[]>([{ id: 1, name: "", about: "", photo: "" }]);
+  const [moment, setMoment] = useState("");
+  const [forWhom, setForWhom] = useState("");
+  const [message, setMessage] = useState("");
   const [place, setPlace] = useState("");
   const [when, setWhen] = useState("");
   const [words, setWords] = useState("");
   const [feeling, setFeeling] = useState("");
+  const [ownFeeling, setOwnFeeling] = useState("");
   const [style, setStyle] = useState<Style | "">("");
   const heading = useRef<HTMLHeadingElement>(null);
   const storyBox = useRef<HTMLTextAreaElement>(null);
@@ -49,6 +57,7 @@ export function Funnel() {
   const [sending, setSending] = useState(false);
   const router = useRouter();
   const name = STEPS[step];
+  const finalFeeling = feeling === OTHER_FEELING ? ownFeeling.trim() : feeling;
 
   // The phone's back gesture goes to the previous question, not out of the page.
   useEffect(() => {
@@ -86,6 +95,7 @@ export function Funnel() {
     if (name === "people" && !people.some((person) => person.name.trim())) return "Add at least one name.";
     if (name === "people" && people.some((person) => !person.name.trim() && (person.about.trim() || person.photo))) return "Add a name for everyone you described.";
     if (name === "feeling" && !feeling) return "Pick the one that fits best.";
+    if (name === "feeling" && !finalFeeling) return "Tell us how it should feel.";
     if (name === "style" && !style) return "Pick a look for your film.";
     return "";
   }
@@ -103,10 +113,13 @@ export function Funnel() {
   function storyText() {
     const lines = [story.trim(), "", "Main people (use these exact names):"];
     for (const person of cast) lines.push(`- ${person.name.trim()}${person.about.trim() ? `: ${person.about.trim()}` : ""}`);
+    if (moment.trim()) lines.push(`The moment that matters most, the emotional peak of the film: ${moment.trim()}`);
     if (place.trim()) lines.push(`Where: ${place.trim()}`);
     if (when.trim()) lines.push(`When: ${when.trim()}`);
     if (words.trim()) lines.push(`Details to get exactly right (any words in quotes are said exactly like that): ${words.trim()}`);
-    lines.push(`The feeling of the film: ${feeling}`);
+    if (forWhom.trim()) lines.push(`Who the film is for (not a scene): ${forWhom.trim()}`);
+    if (message.trim()) lines.push(`What the film should leave them with (not a scene): ${message.trim()}`);
+    lines.push(`The feeling of the film: ${finalFeeling}`);
     return lines.join("\n");
   }
 
@@ -117,10 +130,15 @@ export function Funnel() {
     form.append("story", storyText());
     form.append("style", style);
     let photos = 0;
+    const files = new Map(cast.flatMap((person) => (person.file ? [[person.id, person.file] as const] : [])));
+    if ([...files.values()].reduce((sum, file) => sum + file.size, 0) > MAX_PHOTOS_BYTES) {
+      await Promise.all([...files].map(async ([id, file]) => files.set(id, await shrinkPhoto(file, SMALL_PHOTO_SIDE).catch(() => file))));
+    }
     const list = cast.map((person) => {
       const entry: { name: string; about: string; photo?: number } = { name: person.name.trim(), about: person.about.trim() };
-      if (person.file) {
-        form.append("photo", person.file, `${person.id}.jpg`);
+      const file = files.get(person.id);
+      if (file) {
+        form.append("photo", file, `${person.id}.jpg`);
         form.append("photoName", entry.name);
         entry.photo = photos++;
       }
@@ -130,6 +148,7 @@ export function Funnel() {
     const response = await fetch("/api/stories", { method: "POST", body: form }).catch(() => null);
     const body = await response?.json().catch(() => null);
     if (response?.ok && body?.id) {
+      await charactersDrawn(body.id);
       router.push(`/story/${body.id}`);
       return;
     }
@@ -138,9 +157,9 @@ export function Funnel() {
   }
 
   // From the summary: change one answer and come straight back.
-  function edit(target: number) {
+  function edit(target: (typeof STEPS)[number]) {
     setEditing(true);
-    go(target);
+    go(STEPS.indexOf(target));
   }
 
   function changePerson(id: number, patch: Partial<Person>) {
@@ -217,7 +236,7 @@ export function Funnel() {
   return (
     <main className="mx-auto max-w-2xl px-5 py-6 md:py-12">
       <div className="mb-8 flex items-center gap-4">
-        <button type="button" onClick={() => window.history.back()} className="-ml-3 min-h-11 px-3 font-semibold underline underline-offset-4">Back</button>
+        <button type="button" disabled={sending} onClick={() => window.history.back()} className="-ml-3 min-h-11 px-3 font-semibold underline underline-offset-4 disabled:invisible">Back</button>
         {step <= QUESTIONS && (
           <>
             <div aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-white">
@@ -232,7 +251,7 @@ export function Funnel() {
         {name === "people" && (
           <>
             {title("Who are the main characters?")}
-            <p className="mt-3 text-lg">Add up to 3 people or pets. We&apos;ll draw them first, for free, so you can see them. Anyone else in your story is still in the film.</p>
+            <p className="mt-3 text-lg">Add up to {INCLUDED_PEOPLE} people or pets. We&apos;ll draw the first 3 for free, so you can see them before you pay.</p>
             <p className="mt-2 text-lg">A photo of one clear face works best. No photo? Describe them and we&apos;ll draw them from your words.</p>
             <ul className="mt-6 space-y-4">
               {people.map((person, index) => (
@@ -252,9 +271,29 @@ export function Funnel() {
                 onClick={() => setPeople((list) => [...list, { id: Math.max(...list.map((item) => item.id)) + 1, name: "", about: "", photo: "" }])}
                 className="mt-4 min-h-12 w-full rounded-xl border border-line px-4 text-lg font-semibold hover:bg-white"
               >
-                Add someone else
+                {people.length < INCLUDED_PEOPLE ? "Add someone else" : `Add someone else for $${EXTRA_PERSON_USD} more`}
               </button>
             )}
+          </>
+        )}
+
+        {name === "moment" && (
+          <>
+            {title("Which moment would you give anything to see again?")}
+            <p className="mt-3 text-lg">Close your eyes and go back for a second. Who is there? What do you hear? We&apos;ll build the whole film toward it.</p>
+            <label htmlFor="moment" className="mt-6 block text-lg font-semibold">The moment</label>
+            <textarea id="moment" rows={5} maxLength={800} value={moment} onChange={(event) => setMoment(event.target.value)} placeholder="The bus reached the last stop and neither of them stood up. She started to laugh." className={`${field} mt-2 block`} />
+          </>
+        )}
+
+        {name === "heart" && (
+          <>
+            {title("Who do you want to watch this with?")}
+            <p className="mt-3 text-lg">Picture their face when it starts. If they&apos;re no longer here, you can make it for them too.</p>
+            <label htmlFor="for-whom" className="mt-6 block text-lg font-semibold">This film is for</label>
+            <input id="for-whom" value={forWhom} maxLength={120} onChange={(event) => setForWhom(event.target.value)} placeholder="My mom, for her 70th birthday" className={`${field} mt-2`} />
+            <label htmlFor="message" className="mt-5 block text-lg font-semibold">What have you always wanted to tell them?</label>
+            <textarea id="message" rows={3} maxLength={400} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="That I still tell this story to my kids, and they ask for it again." className={`${field} mt-2 block`} />
           </>
         )}
 
@@ -282,13 +321,19 @@ export function Funnel() {
           <fieldset>
             <legend className="contents">{title("How should it feel?")}</legend>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              {FEELINGS.map((item) => (
-                <label key={item} className={`${choice} flex min-h-16 items-center gap-3 px-5 text-xl`}>
+              {[...FEELINGS, OTHER_FEELING].map((item) => (
+                <label key={item} className={`${choice} flex min-h-16 items-center gap-3 px-5 text-xl ${item === OTHER_FEELING ? "sm:col-span-2" : ""}`}>
                   <input type="radio" name="feeling" value={item} checked={feeling === item} onChange={() => setFeeling(item)} className="size-5 accent-pine outline-none" />
                   {item}
                 </label>
               ))}
             </div>
+            {feeling === OTHER_FEELING && (
+              <>
+                <label htmlFor="own-feeling" className="mt-5 block text-lg font-semibold">How should it feel?</label>
+                <input id="own-feeling" autoFocus value={ownFeeling} maxLength={120} onChange={(event) => setOwnFeeling(event.target.value)} placeholder="Like an old love song, hopeful at the end" className={`${field} mt-2`} />
+              </>
+            )}
           </fieldset>
         )}
 
@@ -316,9 +361,9 @@ export function Funnel() {
         {name === "review" && (
           <>
             {title("Here's what we'll film.")}
-            <dl className="mt-6 divide-y divide-paper rounded-xl bg-white px-5">
-              <Answer label="Story" onEdit={() => edit(0)}>{story.trim()}</Answer>
-              <Answer label="Cast" onEdit={() => edit(1)}>
+            <dl inert={sending} className="mt-6 divide-y divide-paper rounded-xl bg-white px-5">
+              <Answer label="Story" onEdit={() => edit("story")}>{story.trim()}</Answer>
+              <Answer label="Cast" onEdit={() => edit("people")}>
                 <ul className="space-y-3">
                   {cast.map((person) => (
                     <li key={person.id} className="flex items-center gap-3">
@@ -331,26 +376,51 @@ export function Funnel() {
                   ))}
                 </ul>
               </Answer>
-              <Answer label="Setting" onEdit={() => edit(2)}>{[place.trim(), when.trim()].filter(Boolean).join(", ") || "We'll work it out from your story"}</Answer>
-              <Answer label="Details" onEdit={() => edit(3)}>{words.trim() || "None"}</Answer>
-              <Answer label="Feeling" onEdit={() => edit(4)}>{feeling}</Answer>
-              <Answer label="Look" onEdit={() => edit(5)}>{STYLES.find((item) => item.id === style)?.label}</Answer>
+              <Answer label="The moment" onEdit={() => edit("moment")}>{moment.trim() || "We'll find it in your story"}</Answer>
+              <Answer label="Setting" onEdit={() => edit("place")}>{[place.trim(), when.trim()].filter(Boolean).join(", ") || "We'll work it out from your story"}</Answer>
+              <Answer label="Details" onEdit={() => edit("details")}>{words.trim() || "None"}</Answer>
+              <Answer label="For" onEdit={() => edit("heart")}>{[forWhom.trim(), message.trim()].filter(Boolean).join("\n") || "Everyone who loves this story"}</Answer>
+              <Answer label="Feeling" onEdit={() => edit("feeling")}>{finalFeeling}</Answer>
+              <Answer label="Look" onEdit={() => edit("style")}>{STYLES.find((item) => item.id === style)?.label}</Answer>
             </dl>
           </>
         )}
 
         {alert}
-        {name === "review" && <p className="mt-6 text-lg">Seeing your characters is free. You only pay if you want the film.</p>}
-        <button type="submit" disabled={sending} className={`${primary} mt-8 w-full disabled:opacity-60`}>
+        {name === "review" && (
+          <p role="status" className="mt-6 text-lg">
+            {sending ? `We're drawing ${nameList(cast.slice(0, PREVIEW_PEOPLE).map((person) => person.name.trim()))}. It usually takes under a minute.` : "Seeing your characters is free. You only pay if you want the film."}
+          </p>
+        )}
+        <button type="submit" disabled={sending} aria-busy={sending} className={`${primary} mt-8 flex w-full items-center justify-center gap-3`}>
+          {sending && <Spinner />}
           {name === "review"
-            ? sending ? "Sending your story…" : "Show me my characters"
-            : (name === "details" && !words.trim()) || (name === "place" && !place.trim() && !when.trim())
+            ? sending ? "Drawing your characters…" : "Show me my characters"
+            : (name === "moment" && !moment.trim()) || (name === "heart" && !forWhom.trim() && !message.trim()) || (name === "details" && !words.trim()) || (name === "place" && !place.trim() && !when.trim())
               ? "Skip this one"
               : "Continue"}
         </button>
       </form>
     </main>
   );
+}
+
+// The customer waits here, on the summary, and lands on finished characters. After four minutes the story page takes over.
+async function charactersDrawn(id: string) {
+  for (const end = Date.now() + 4 * 60_000; Date.now() < end; ) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const response = await fetch(`/api/stories/${id}`).catch(() => null);
+    const body = await response?.json().catch(() => null);
+    if (!body?.status || body.status === "planning") continue;
+    // The pictures are loaded here too, so the next page opens with them in place.
+    const pictures = (body.characters as { image: string }[]).filter((character) => character.image).map((character) => {
+      const picture = new Image();
+      picture.src = character.image;
+      return picture.decode().catch(() => undefined);
+    });
+    await Promise.race([Promise.all(pictures), new Promise((resolve) => setTimeout(resolve, 8000))]);
+    return;
+  }
 }
 
 function Answer({ label, onEdit, children }: { label: string; onEdit: () => void; children: React.ReactNode }) {
@@ -418,10 +488,10 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
   );
 }
 
-// Phone photos are several megabytes. A 1600 pixel JPEG keeps the face and fits five photos in one upload.
-async function shrinkPhoto(file: File): Promise<Blob> {
+// Phone photos are several megabytes. A 1600 pixel JPEG keeps the face and is small enough to upload.
+async function shrinkPhoto(file: Blob, side = PHOTO_SIDE): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);

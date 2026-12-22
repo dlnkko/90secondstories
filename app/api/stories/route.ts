@@ -7,7 +7,7 @@ export const maxDuration = 300;
 
 const MAX_UPLOAD_BYTES = 4_000_000;
 
-// The funnel's last step: draws up to three main people. Nothing else is written until the payment.
+// The funnel's last step: draws the first three people. Nothing else is written until the payment.
 export async function POST(request: Request) {
   if (Number(request.headers.get("content-length") || 0) > MAX_UPLOAD_BYTES) {
     return NextResponse.json({ error: "Those photos are too large. Try smaller ones." }, { status: 413 });

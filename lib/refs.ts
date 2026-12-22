@@ -3,7 +3,8 @@ import { hasVoiceoverMark } from "./voiceover-mark";
 import { productCalledPhrases, productFacts } from "./product-facts";
 import type { Character, Project, ReferenceAsset, ReferenceKind, Scene } from "./types";
 
-export const MAX_CAST_LEADS = 8;
+// The ten people a customer can add, and two more the story brings.
+export const MAX_CAST_LEADS = 12;
 
 export const SLOT_QUOTA: Record<Exclude<ReferenceKind, "other">, number> = {
   character: 8,
@@ -599,6 +600,13 @@ export function refineStoryLeads(project: Project) {
       if (crowdShot) montageOnly.add(key);
       else storyKeys.add(key);
     }
+  }
+
+  // The customer named these people, so they are drawn even when they only appear in a group.
+  const named = (project.mainPeople || []).map(characterKey);
+  for (const character of project.characters) {
+    const key = characterKey(character.name);
+    if (key && named.some((name) => name === key || name.split(" ")[0] === key || key.split(" ")[0] === name)) storyKeys.add(key);
   }
 
   for (const key of storyKeys) montageOnly.delete(key);

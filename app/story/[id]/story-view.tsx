@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { nameList, Spinner } from "@/app/spinner";
 import type { publicStory } from "@/lib/stories";
 
 type Story = ReturnType<typeof publicStory>;
@@ -22,7 +23,7 @@ export function StoryView({ initial }: { initial: Story }) {
 
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-6 py-12">
-      {story.status === "planning" && <Message title="We're writing your story." text="Your characters will appear right here in under a minute. You can keep this page open, or come back to this link." />}
+      {story.status === "planning" && <p role="status" className="flex min-h-[60dvh] items-center justify-center gap-3 text-lg font-semibold"><Spinner />Drawing your characters…</p>}
       {story.status === "preview_failed" && <Message title="We couldn't prepare this story." text="You haven't been charged. Please try again." />}
       {story.status === "preview" && <Preview story={story} />}
       {story.status === "generating" && <Generating story={story} onSaved={() => setStory({ ...story, emailSaved: true })} />}
@@ -46,7 +47,7 @@ function Message({ title, text }: { title: string; text: string }) {
 function Cast({ story }: { story: Story }) {
   return (
     <ul className="my-8 grid grid-cols-2 gap-4">
-      {story.characters.map((character, index) => (
+      {story.characters.filter((character) => character.image).map((character, index) => (
         <li key={`${character.name}-${index}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={character.image} alt="" className="aspect-square w-full rounded-lg object-cover" />
@@ -58,6 +59,7 @@ function Cast({ story }: { story: Story }) {
 }
 
 function Preview({ story }: { story: Story }) {
+  const later = story.characters.filter((character) => !character.image).map((character) => character.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -77,10 +79,11 @@ function Preview({ story }: { story: Story }) {
   return (
     <>
       <h1 className="font-display text-4xl leading-tight">{story.title || "Meet your cast"}</h1>
-      <p className="mt-4 text-lg">These are the main characters of your 90-second film. Everyone else in your story will be in it too.</p>
+      <p className="mt-4 text-lg">{later.length ? "Here are the first characters of your 90-second film." : "These are the main characters of your 90-second film. Everyone else in your story will be in it too."}</p>
       <Cast story={story} />
+      {later.length > 0 && <p className="mb-8 text-lg">We&apos;ll draw {nameList(later)} once you order. They&apos;ll be in your film too.</p>}
       <button type="button" onClick={pay} disabled={busy} className={`${button} w-full`}>
-        {busy ? "Opening checkout…" : "Make my film for $39"}
+        {busy ? "Opening checkout…" : "Bring my story to life!"}
       </button>
       {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
     </>
