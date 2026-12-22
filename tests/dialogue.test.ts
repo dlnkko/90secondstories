@@ -15,7 +15,14 @@ test("voice-over and off-screen lines do not count as spoken on screen", () => {
   assert.deepEqual(result.lines, [{ speaker: "JESSICA", line: '"You\'re still here?"' }]);
 });
 
-test("the people on screen must say more than the narrator", () => {
-  assert.equal(dialogueProblem(script(scene("NARRATOR (V.O.)", "In 2001 they met."), ...spoken(7))), "");
-  assert.match(dialogueProblem(script(scene("NARRATOR (V.O.)", "word ".repeat(60)), ...spoken(7))), /more than the narrator/);
+test("a film full of conversation is accepted, and a sparse one is not", () => {
+  const opening = scene("NARRATOR (V.O.)", "In 2001 they met.");
+  assert.equal(dialogueProblem(script(opening, ...spoken(18))), "");
+  assert.match(dialogueProblem(script(opening, ...spoken(9))), /Only 9 lines/);
+  assert.match(dialogueProblem(script(opening, ...spoken(12))), /only 72 words/);
+});
+
+test("the words must fit in the film", () => {
+  const long = scene("NARRATOR (V.O.)", "word ".repeat(120).trim());
+  assert.match(dialogueProblem(script(long, ...spoken(18))), /too many to say in 90 seconds/);
 });

@@ -32,11 +32,11 @@ TYLER
 
 THE DIALOGUE
 - This film is acted, not only narrated. The people speak on screen, with their mouths moving, to each other. This is required, also when the source has no quoted words.
-- For a 90 second film, 7 to 10 scenes have a character speaking on screen, and the characters say more words than the narrator. Every main person who is able to speak has at least two lines.
+- A 90 second film is full of talk. The characters have 14 to 18 spoken lines and say 125 to 155 words between them, in 10 to 13 of the scenes. Every main person who is able to speak has at least three lines.
 - A line the source puts in quotation marks is said exactly like that by the person it belongs to.
 - When the source reports what someone said, that person says it on screen. "He said he would wait for her" becomes him saying "I'll wait for you." The narrator does not report it.
 - Otherwise write what these people would naturally say in that moment: a question, an answer, a joke, a worry, a tease. The line comes from who they are, what they want, and the event the source describes. It never adds a fact: no new name, date, place, job, promise, or event.
-- Build exchanges. One person says something and the other answers, in the next line or the next scene. Each line is 3 to 12 words, the way people talk. Nobody explains the story to the audience and nobody greets just to fill time.
+- Build real conversations. One person says something, the other answers, and the first reacts, inside the same scene: most speaking scenes hold two lines, and the biggest moment holds three. A conversation moves: someone wants something, resists, teases, gives in, or finds out. Each line is 4 to 14 words, the way people talk. Nobody explains the story to the audience and nobody greets just to fill time.
 - Follow the feeling the source asks for. In a funny film the lines are funny because of the situation.
 - Write it as the name alone on its own line, then the sentence in quotation marks on the next line. No (V.O.) and no (O.S.). The speaker is in that scene and the action shows them there.
 JESSICA
@@ -45,19 +45,19 @@ JESSICA
 - This film is watched by the whole family. A moment of intimacy is suggested and happens off screen, and it is told in light, clean words, even when the source is blunt.
 
 THE NARRATOR
-- One narrator opens the story, links its moments, and closes it, as the person who wrote it would tell it to the family. The narrator has 3 to 5 lines in the whole film, and never carries a scene the people could act out. If they wrote "my grandfather", the narrator says "my grandfather". Put the narrator in CAST as: NARRATOR, heard only, never seen.
+- One narrator opens the story, links its moments, and closes it, as the person who wrote it would tell it to the family. The narrator has 3 or 4 short lines in the whole film, 45 words at most in total, and never carries a scene the people could act out. If they wrote "my grandfather", the narrator says "my grandfather". Put the narrator in CAST as: NARRATOR, heard only, never seen.
 - Write each narrator line as NARRATOR (V.O.) on its own line, then the sentence in quotation marks on the next line.
 NARRATOR (V.O.)
 "That winter, my grandfather got on the wrong bus."
 - Use only facts from the source, in full natural sentences, and keep the writer's own phrases whenever they work out loud. Do not read out a note or a description from the source as if it were a line. Do not add a feeling, a detail, or a moral the source does not give.
-- One or two short sentences per line, 5 to 20 words. Plain spoken words. Say what the picture cannot show: the year, the reason, what was at stake, what it led to. Do not describe what we are already watching.
-- For a 90 second film, the narrator and the characters together speak 130 to 165 words. A source with few facts gets a shorter narrator, never invented facts.
+- One short sentence per line, 5 to 16 words. Plain spoken words. Say what the picture cannot show: the year, the reason, what was at stake, what it led to. Do not describe what we are already watching.
+- For a 90 second film, the narrator and the characters together speak 165 to 195 words, and never more than 200, so every word fits at a natural pace. A source with few facts gets longer conversations inside its moments, never invented facts.
 - The first line lands in the first scene and makes us want the next one.
-- The narrator is silent in a scene where a character speaks. Leave two or three scenes with no voice at all, where the picture is funnier or stronger alone.
+- The narrator is silent in a scene where a character speaks. Leave one or two scenes with no voice at all, where the picture is funnier or stronger alone.
 - A line the source gives to a person is spoken by that person, on screen, in those exact words. The narrator does not repeat it.
 
 THE SHAPE
-- 14 to 18 scenes for 90 seconds. Vary them: quick ones for action and comedy, longer ones for a look or a feeling.
+- 13 to 16 scenes for 90 seconds. Vary them: quick ones for action and comedy, longer ones for a conversation or a feeling.
 - Keep the order of the source. Start with the person already in the middle of something, in the first place the source names. Do not open on a second person before the story reaches them.
 - The moment that changed everything gets the most room.
 - What the source says happened afterward, the years, the marriage, what was kept or never finished, belongs to the narrator in the last two or three scenes. Never leave it only in the action text, because nobody reads that. The source's strongest closing fact is the last line heard, over one held picture of the people or the object it is about.
@@ -165,7 +165,7 @@ async function geminiWrite(prompt: string) {
 }
 
 async function geminiPass(prompt: string) {
-  let { text, truncated } = await geminiWrite(prompt);
+  const { text, truncated } = await geminiWrite(prompt);
   if (!truncated) return text;
   const more = await geminiWrite(
     `${prompt}\n\nSCREENPLAY SO FAR:\n${text}\n\nContinue from the next line. Do not repeat lines already written.`,
@@ -229,13 +229,19 @@ function wordCount(text: string) {
   return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
-const MIN_SPOKEN_LINES = 6;
+// With these two limits the people always say at least as much as the narrator.
+// Counts for a 90 second film. A shorter or longer one scales with its length.
+const MIN_SPOKEN_LINES = 11;
+const MIN_SPOKEN_WORDS = 105;
+const MAX_TOTAL_WORDS = 210;
 
 // Every film is acted. A screenplay carried by the narrator is written again.
-export function dialogueProblem(screenplay: string) {
+export function dialogueProblem(screenplay: string, seconds = 90) {
+  const scale = seconds / 90;
   const { lines, words, narratorWords } = spokenOnScreen(screenplay);
-  if (lines.length < MIN_SPOKEN_LINES) return `Only ${lines.length} lines are spoken on screen. The film needs 7 to 10.`;
-  if (words < narratorWords) return `The narrator says ${narratorWords} words and the people on screen only ${words}. The people must say more than the narrator.`;
+  if (lines.length < Math.round(MIN_SPOKEN_LINES * scale)) return `Only ${lines.length} lines are spoken on screen. The film needs ${Math.round(14 * scale)} to ${Math.round(18 * scale)}.`;
+  if (words < MIN_SPOKEN_WORDS * scale) return `The people on screen say only ${words} words. They need ${Math.round(125 * scale)} to ${Math.round(155 * scale)}.`;
+  if (words + narratorWords > MAX_TOTAL_WORDS * scale) return `The film has ${words + narratorWords} spoken words, too many to say in ${seconds} seconds. Keep it under ${Math.round(200 * scale)}.`;
   return "";
 }
 
@@ -250,7 +256,7 @@ export async function structureScript(source: string, seconds: number) {
     try {
       const screenplay = quoteSpokenLines(await write(text, note)).trim();
       if (screenplay.length < 40) continue;
-      problem = dialogueProblem(screenplay);
+      problem = dialogueProblem(screenplay, seconds);
       if (!problem) return screenplay;
       console.warn("screenplay rejected", problem);
     } catch (error) {
