@@ -3,7 +3,7 @@ import { generateCharacterLook } from "./pipeline";
 import { saveProject } from "./store";
 import type { Project } from "./types";
 
-// The free preview only draws the people the customer named, up to three. At about $0.03 a picture it costs at most $0.09 and Gemini's few cents.
+// The free preview only draws the people the customer named, up to three. At about $0.03 a picture it costs about $0.10 at most and Gemini's few cents.
 export const MAX_PREVIEW_PEOPLE = 3;
 
 const LOOK_RULES = `You prepare character pictures for a short animated film about a family's true memory. The customer told the story and named the main people. For each person, return what the picture team needs.
@@ -45,7 +45,7 @@ async function prepareCast(project: Project, signal: AbortSignal) {
   await saveProject(project);
 }
 
-// Gemini writes each person's look, then Nano Banana 3 on Revana draws them in the chosen style, from the photo or from the words.
+// Gemini writes each person's look, then GPT Image on fal draws them in the chosen style, from the photo or from the words.
 export async function drawPreviewCast(project: Project, signal: AbortSignal) {
   if (!project.castPrepared) await prepareCast(project, signal);
   for (let pass = 0; pass < 2; pass += 1) {

@@ -3,6 +3,7 @@ import { getSecrets } from "./config";
 import { CANONICAL_ORIGIN } from "./site";
 import { abortableDelay, isAbortError, throwIfAborted } from "./abort";
 import { mimeFromName, readPublicFile } from "./assets";
+import { falImagesReady, generateFalImage } from "./fal-image";
 import { uploadToRevana } from "./revana-files";
 import { currentVideoAccount, videoProvider, withVideoAccount } from "./video-account";
 
@@ -298,7 +299,7 @@ export async function uploadKieFile(publicPath: string, signal?: AbortSignal) {
   return uploadToRevana(await readPublicFile(publicPath), name, mimeFromName(name));
 }
 
-// Nano Banana 3 on Revana draws every character, from a photo or from words alone: $0.03 and 30 to 90 seconds a picture.
+// The backup when fal fails: Nano Banana 3 on Revana, $0.03 and 30 to 90 seconds a picture.
 const IMAGE_MODEL = "nano-banana-3";
 const IMAGE_MAX_INPUTS = 14;
 const IMAGE_MAX_USD = 0.1;
@@ -310,6 +311,18 @@ export async function generateImage(options: {
   inputUrls?: string[];
   abortSignal?: AbortSignal;
 }) {
+  if (falImagesReady()) {
+    try {
+      return await generateFalImage(options);
+    } catch (error) {
+      if (options.abortSignal?.aborted) throw error;
+      console.error("fal image failed, using Revana", error instanceof Error ? error.message : error);
+    }
+  }
+  return generateRevanaImage(options);
+}
+
+async function generateRevanaImage(options: Parameters<typeof generateImage>[0]) {
   const input: Record<string, unknown> = {
     prompt: options.prompt.slice(0, 30000),
     resolution: options.resolution || "2K",

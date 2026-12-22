@@ -36,6 +36,8 @@ async function persistImage(project: Project, remoteUrl: string, parts: string[]
   const withExt = [...parts];
   const last = withExt.at(-1) || "image";
   withExt[withExt.length - 1] = last.endsWith(ext) ? last : `${last}${ext}`;
+  // Pictures from fal are already in our storage. Copying them again only costs time.
+  if (alreadyStored(remoteUrl)) return { fileName: withExt.at(-1) || "image.jpg", publicPath: remoteUrl, absolute: remoteUrl };
   try {
     return await downloadToPublic(remoteUrl, withExt, project);
   } catch (error) {
@@ -59,6 +61,11 @@ async function persistVideo(project: Project, remoteUrl: string, parts: string[]
 
 function isHttpUrl(value?: string) {
   return Boolean(value && /^https?:\/\//i.test(value));
+}
+
+function alreadyStored(url: string) {
+  const r2 = (process.env.R2_PUBLIC_URL || "").replace(/\/$/, "");
+  return /^https:\/\/api\.revana\.si\/v1\/uploads\//.test(url) || Boolean(r2 && url.startsWith(`${r2}/`));
 }
 
 function isOpenRouterContent(value?: string) {
@@ -1183,7 +1190,9 @@ async function createCharacterLook(
       : character.lookPrompt
         ? characterLookFromTextPrompt(character, project.style)
         : characterLookPrompt(character, project.style, project.scriptText || "");
-  const draw = (text: string) => generateImage({ prompt: text, aspectRatio: "1:1", resolution: "1K", inputUrls, abortSignal });
+  // GPT Image likes to add brooches, scarves, and name tags of its own.
+  const plain = `Only the clothes and accessories described${inputUrls.length ? " or seen in the photo" : ""}. No text, no name tag, no logo.`;
+  const draw = (text: string) => generateImage({ prompt: `${text} ${plain}`, aspectRatio: "1:1", resolution: "1K", inputUrls, abortSignal });
   let remoteUrl: string;
   try {
     // Revana's filter refuses portraits that name the person, so the name never goes in.
