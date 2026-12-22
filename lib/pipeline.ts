@@ -36,8 +36,6 @@ async function persistImage(project: Project, remoteUrl: string, parts: string[]
   const withExt = [...parts];
   const last = withExt.at(-1) || "image";
   withExt[withExt.length - 1] = last.endsWith(ext) ? last : `${last}${ext}`;
-  // Google pictures are already stored at a public link. Copying them again only costs time.
-  if (alreadyStored(remoteUrl)) return { fileName: withExt.at(-1) || "image.png", publicPath: remoteUrl, absolute: remoteUrl };
   try {
     return await downloadToPublic(remoteUrl, withExt, project);
   } catch (error) {
@@ -61,11 +59,6 @@ async function persistVideo(project: Project, remoteUrl: string, parts: string[]
 
 function isHttpUrl(value?: string) {
   return Boolean(value && /^https?:\/\//i.test(value));
-}
-
-function alreadyStored(url: string) {
-  const r2 = (process.env.R2_PUBLIC_URL || "").replace(/\/$/, "");
-  return /^https:\/\/api\.revana\.si\/v1\/uploads\//.test(url) || Boolean(r2 && url.startsWith(`${r2}/`));
 }
 
 function isOpenRouterContent(value?: string) {
@@ -1193,9 +1186,10 @@ async function createCharacterLook(
   const draw = (text: string) => generateImage({ prompt: text, aspectRatio: "1:1", resolution: "1K", inputUrls, abortSignal });
   let remoteUrl: string;
   try {
-    remoteUrl = await draw(prompt);
+    // Revana's filter refuses portraits that name the person, so the name never goes in.
+    remoteUrl = await draw(namelessPrompt(prompt, character.name));
   } catch (error) {
-    // The image filter sometimes refuses a harmless portrait. A plainer prompt, without the name or the age line, usually passes.
+    // The image filter sometimes refuses a harmless portrait. A plainer prompt, without the age line, usually passes.
     if (!(error instanceof Error) || !/content review|unsafe/i.test(error.message)) throw error;
     remoteUrl = await draw(plainLookPrompt(prompt, character.name));
   }
@@ -1215,12 +1209,21 @@ async function createCharacterLook(
   };
 }
 
-export function plainLookPrompt(prompt: string, name: string) {
-  const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return prompt
-    .replace(/ ?\d+ years old, and clearly that age\./g, "")
-    .replace(new RegExp(`portrait of ${escaped}[,:]?\\s*`, "i"), "portrait of a character, ")
+export function namelessPrompt(prompt: string, name: string) {
+  const full = name.trim();
+  if (!full) return prompt;
+  const first = full.split(/\s+/)[0];
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [full, first.length >= 3 ? first : full]
+    .reduce(
+      (text, part) => text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(part)}(?![\\p{L}\\p{N}])`, "gu"), "this character"),
+      prompt.replace(new RegExp(`portrait of ${escape(full)}[,:]?\\s*`, "i"), "portrait of a character, "),
+    )
     .replace(/\s{2,}/g, " ");
+}
+
+export function plainLookPrompt(prompt: string, name: string) {
+  return namelessPrompt(prompt.replace(/ ?\d+ years old, and clearly that age\./g, ""), name);
 }
 
 function hasUsableLook(character: Character) {

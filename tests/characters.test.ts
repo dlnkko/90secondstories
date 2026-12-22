@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { refineStoryLeads } from "../lib/refs";
-import { characterLookFromPhotoPrompt, characterLookPrompt } from "../lib/style";
+import { namelessPrompt } from "../lib/pipeline";
+import { characterLookFromPhotoPrompt, characterLookFromTextPrompt, characterLookPrompt } from "../lib/style";
 import type { Character, Project } from "../lib/types";
 
 const tom = {
@@ -14,6 +15,14 @@ test("clothes the story says are missing are never worn", () => {
     assert.match(prompt, /Wearing a white shirt, gray wool vest, 1962 style\./);
     assert.match(prompt, /Not wearing: coat\./);
   }
+});
+
+test("the picture prompt never carries the person's name", () => {
+  const fred = { ...tom, name: "Frederick Patrick", lookPrompt: "Frederick Patrick is a man, 30, black hair. Frederick smiles." } as Character;
+  for (const prompt of [characterLookFromTextPrompt(fred, "pixar"), characterLookPrompt(fred, "claymation", ""), characterLookFromPhotoPrompt(fred, "pixar")]) {
+    assert.doesNotMatch(namelessPrompt(prompt, fred.name), /Frederick|Patrick/);
+  }
+  assert.match(namelessPrompt("portrait of José, a man. José smiles.", "José"), /^portrait of a character, a man\. this character smiles\.$/);
 });
 
 test("a photo becomes a character at the age in the story", () => {
