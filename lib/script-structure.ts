@@ -8,7 +8,7 @@ const CHUNK = 180_000;
 
 const RULES = `You turn a family's true memory into the screenplay of a short animated film. It is a gift, not an ad. There is no product.
 
-The document may be a brief, a shot list, a table, notes, or a script mixed with other material. Read all of it. The film comes only from what the user wrote. Do not invent people, places, events, or words that someone in the story says. Do not drop a spoken line. The only lines you write are the narrator's.
+The document may be a brief, a shot list, a table, notes, or a script mixed with other material. Read all of it. The film comes only from what the user wrote. Do not invent people, places, or events. Do not drop a spoken line. You write two kinds of lines: what the people say to each other on screen, and the narrator's.
 
 Write a screenplay with this shape:
 - First line, always: DURATION: N seconds. N is the exact length. The picture during a spoken line is already inside the time it takes to say that line. Add about a second and a half after each shot for the look or the move that happens once the line is finished. A shot with no spoken line is about 3 seconds. When the request names a FILM LENGTH, N is that length.
@@ -30,16 +30,30 @@ TYLER
 - Write each of those facts once: a person in CAST, a place in PLACES, a product, a wardrobe, or a rule in LOOK. The action of each scene follows those facts.
 - A note that changes no picture and no spoken line stays out of the screenplay.
 
+THE DIALOGUE
+- This film is acted, not only narrated. The people speak on screen, with their mouths moving, to each other. This is required, also when the source has no quoted words.
+- For a 90 second film, 7 to 10 scenes have a character speaking on screen, and the characters say more words than the narrator. Every main person who is able to speak has at least two lines.
+- A line the source puts in quotation marks is said exactly like that by the person it belongs to.
+- When the source reports what someone said, that person says it on screen. "He said he would wait for her" becomes him saying "I'll wait for you." The narrator does not report it.
+- Otherwise write what these people would naturally say in that moment: a question, an answer, a joke, a worry, a tease. The line comes from who they are, what they want, and the event the source describes. It never adds a fact: no new name, date, place, job, promise, or event.
+- Build exchanges. One person says something and the other answers, in the next line or the next scene. Each line is 3 to 12 words, the way people talk. Nobody explains the story to the audience and nobody greets just to fill time.
+- Follow the feeling the source asks for. In a funny film the lines are funny because of the situation.
+- Write it as the name alone on its own line, then the sentence in quotation marks on the next line. No (V.O.) and no (O.S.). The speaker is in that scene and the action shows them there.
+JESSICA
+"You're still here?"
+- A baby does not speak. A person alone speaks out loud to themselves, or to the animal or object in front of them. When nobody in the story is a person who can speak, the animals speak.
+- This film is watched by the whole family. A moment of intimacy is suggested and happens off screen, and it is told in light, clean words, even when the source is blunt.
+
 THE NARRATOR
-- One narrator tells the story from beginning to end, as the person who wrote it would tell it to the family. If they wrote "my grandfather", the narrator says "my grandfather". Put the narrator in CAST as: NARRATOR, heard only, never seen.
+- One narrator opens the story, links its moments, and closes it, as the person who wrote it would tell it to the family. The narrator has 3 to 5 lines in the whole film, and never carries a scene the people could act out. If they wrote "my grandfather", the narrator says "my grandfather". Put the narrator in CAST as: NARRATOR, heard only, never seen.
 - Write each narrator line as NARRATOR (V.O.) on its own line, then the sentence in quotation marks on the next line.
 NARRATOR (V.O.)
 "That winter, my grandfather got on the wrong bus."
-- Use only facts from the source, and keep the writer's own phrases whenever they work out loud. Do not add a feeling, a detail, or a moral the source does not give.
+- Use only facts from the source, in full natural sentences, and keep the writer's own phrases whenever they work out loud. Do not read out a note or a description from the source as if it were a line. Do not add a feeling, a detail, or a moral the source does not give.
 - One or two short sentences per line, 5 to 20 words. Plain spoken words. Say what the picture cannot show: the year, the reason, what was at stake, what it led to. Do not describe what we are already watching.
-- For a 90 second film, the narrator and the characters together speak 130 to 165 words. A source with few facts gets fewer words, never invented ones.
+- For a 90 second film, the narrator and the characters together speak 130 to 165 words. A source with few facts gets a shorter narrator, never invented facts.
 - The first line lands in the first scene and makes us want the next one.
-- The narrator is silent in a scene where a character speaks. Leave three or four scenes with no voice at all, where the picture is funnier or stronger alone.
+- The narrator is silent in a scene where a character speaks. Leave two or three scenes with no voice at all, where the picture is funnier or stronger alone.
 - A line the source gives to a person is spoken by that person, on screen, in those exact words. The narrator does not repeat it.
 
 THE SHAPE
@@ -168,12 +182,12 @@ function chunkPrompt(source: string, part: number, parts: number, soFar: string)
   return `${place}${prior}SOURCE:\n${source}`;
 }
 
-async function geminiScreenplay(source: string) {
+async function geminiScreenplay(source: string, note = "") {
   const parts = Math.max(1, Math.ceil(source.length / CHUNK));
   let screenplay = "";
   for (let index = 0; index < parts; index += 1) {
     const slice = source.slice(index * CHUNK, (index + 1) * CHUNK);
-    const next = await geminiPass(chunkPrompt(slice, index + 1, parts, screenplay));
+    const next = await geminiPass(`${chunkPrompt(slice, index + 1, parts, screenplay)}${note}`);
     screenplay = parts === 1 ? next : cleanScreenplay(`${screenplay}\n${next}`);
   }
   screenplay = cleanScreenplay(screenplay);
@@ -184,12 +198,45 @@ async function geminiScreenplay(source: string) {
   return cleanScreenplay(rewritten);
 }
 
-async function claudeScreenplay(source: string) {
+async function claudeScreenplay(source: string, note = "") {
   const clipped = source.length > 180_000 ? source.slice(0, 180_000) : source;
-  const text = await sonnetText(RULES, `SOURCE:\n${clipped}`, { maxTokens: 32000, effort: true });
+  const text = await sonnetText(RULES, `SOURCE:\n${clipped}${note}`, { maxTokens: 32000, effort: true });
   const screenplay = cleanScreenplay(text);
   if (!screenplay) throw new Error("Couldn't read that document.");
   return screenplay;
+}
+
+// The lines people say on screen, with lip sync. Voice-over and off-screen lines are not counted.
+export function spokenOnScreen(screenplay: string) {
+  const rows = screenplay.split("\n").map((row) => row.trim());
+  const start = rows.findIndex((row) => /^(?:INT|EXT|I\/E)\b/i.test(row));
+  const lines: Array<{ speaker: string; line: string }> = [];
+  let narratorWords = 0;
+  for (let index = Math.max(0, start); index < rows.length; index += 1) {
+    if (/^UNUSED\b/.test(rows[index])) break;
+    if (!speakerCue(rows[index])) continue;
+    let next = index + 1;
+    while (/^\([^)]*\)$/.test(rows[next] || "")) next += 1;
+    if (!/^[“"]/.test(rows[next] || "")) continue;
+    const unseen = /\b(?:V\.?\s?O|O\.?\s?S)\b/i.test(rows[index]) || /^NARRATOR\b/i.test(rows[index]);
+    if (unseen) narratorWords += wordCount(rows[next]);
+    else lines.push({ speaker: rows[index].replace(/\([^)]*\)/g, "").trim(), line: rows[next] });
+  }
+  return { lines, words: lines.reduce((sum, item) => sum + wordCount(item.line), 0), narratorWords };
+}
+
+function wordCount(text: string) {
+  return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+}
+
+const MIN_SPOKEN_LINES = 6;
+
+// Every film is acted. A screenplay carried by the narrator is written again.
+export function dialogueProblem(screenplay: string) {
+  const { lines, words, narratorWords } = spokenOnScreen(screenplay);
+  if (lines.length < MIN_SPOKEN_LINES) return `Only ${lines.length} lines are spoken on screen. The film needs 7 to 10.`;
+  if (words < narratorWords) return `The narrator says ${narratorWords} words and the people on screen only ${words}. The people must say more than the narrator.`;
+  return "";
 }
 
 export async function structureScript(source: string, seconds: number) {
@@ -197,11 +244,19 @@ export async function structureScript(source: string, seconds: number) {
   if (!story) throw new Error("Missing script.");
   const text = `FILM LENGTH: ${seconds} seconds\n\n${story}`;
   if (text.length > 900_000) throw new Error("That document is too long to read in one pass.");
-  try {
-    const screenplay = quoteSpokenLines(await geminiScreenplay(text));
-    if (screenplay.trim().length >= 40) return screenplay.trim();
-  } catch {
-    // Gemini could not read this document. Claude is the fallback.
+  let problem = "";
+  for (const write of [geminiScreenplay, geminiScreenplay, claudeScreenplay]) {
+    const note = problem ? `\n\nYOUR LAST DRAFT WAS REJECTED: ${problem} Write the whole screenplay again and follow THE DIALOGUE.` : "";
+    try {
+      const screenplay = quoteSpokenLines(await write(text, note)).trim();
+      if (screenplay.length < 40) continue;
+      problem = dialogueProblem(screenplay);
+      if (!problem) return screenplay;
+      console.warn("screenplay rejected", problem);
+    } catch (error) {
+      // This model could not read the document. The next one tries.
+      console.warn("screenplay failed", error instanceof Error ? error.message : error);
+    }
   }
-  return quoteSpokenLines(await claudeScreenplay(text)).trim();
+  throw new Error(problem || "Couldn't write the script.");
 }
