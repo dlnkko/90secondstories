@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { nameList, Spinner } from "@/app/spinner";
 import type { publicStory } from "@/lib/stories";
 
 type Story = ReturnType<typeof publicStory>;
 
+const CONTACT = "hello@90secondstories.com";
 const button = "rounded-lg bg-marigold px-6 py-4 text-lg font-semibold text-ink hover:bg-marigold-dark disabled:opacity-60";
 
 export function StoryView({ initial }: { initial: Story }) {
@@ -31,6 +32,7 @@ export function StoryView({ initial }: { initial: Story }) {
       {story.status === "failed" && (
         <Message title="Your film needs a little more time." text="Something went wrong while making it. We've been told, and your payment is safe." />
       )}
+      {["generating", "ready", "failed"].includes(story.status) && <Contact story={story} />}
     </main>
   );
 }
@@ -78,12 +80,13 @@ function EmailField({ label, value, onChange }: { label: string; value: string; 
 
 function Preview({ story }: { story: Story }) {
   const [email, setEmail] = useState("");
+  const confirm = useRef<HTMLDialogElement>(null);
   const later = story.characters.filter((character) => !character.image).map((character) => character.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function pay(event: React.FormEvent) {
-    event.preventDefault();
+  async function pay() {
+    confirm.current?.close();
     setBusy(true);
     setError("");
     const response = await fetch(`/api/stories/${story.id}/checkout`, {
@@ -106,14 +109,51 @@ function Preview({ story }: { story: Story }) {
       <p className="mt-4 text-lg">{later.length ? "Here are the first characters of your 90-second film." : "These are the main characters of your 90-second film. Everyone else in your story will be in it too."}</p>
       <Cast story={story} />
       {later.length > 0 && <p className="mb-8 text-lg">We&apos;ll draw {nameList(later)} once you order. They&apos;ll be in your film too.</p>}
-      <form onSubmit={pay}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          confirm.current?.showModal();
+        }}
+      >
         <EmailField label="Where should we send your film?" value={email} onChange={setEmail} />
         <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>
           {busy ? "Opening checkout…" : "Bring my story to life!"}
         </button>
         {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
       </form>
+      <dialog ref={confirm} aria-labelledby="confirm-title" className="m-auto w-[min(28rem,calc(100%-2.5rem))] rounded-2xl bg-white p-6 text-ink backdrop:bg-ink/60">
+        <h2 id="confirm-title" className="font-display text-2xl leading-tight">Is this email right?</h2>
+        <p className="mt-4 text-xl font-semibold break-words">{email.trim()}</p>
+        <p className="mt-2 text-lg">We&apos;ll send your film here.</p>
+        <button type="button" onClick={pay} className={`${button} mt-6 w-full`}>Yes, that&apos;s right</button>
+        <button
+          type="button"
+          onClick={() => {
+            confirm.current?.close();
+            document.getElementById("email")?.focus();
+          }}
+          className="mt-2 min-h-12 w-full text-lg font-semibold underline underline-offset-4"
+        >
+          Change it
+        </button>
+      </dialog>
     </>
+  );
+}
+
+// Shown on every screen after the payment. The story id in the subject tells us which film it is.
+function Contact({ story }: { story: Story }) {
+  return (
+    <div className="mt-10 border-t border-line pt-6">
+      <p className="text-lg">Is something wrong with your film?</p>
+      <a
+        href={`mailto:${CONTACT}?subject=${encodeURIComponent(`Help with my film (${story.id})`)}`}
+        className="mt-3 flex min-h-14 items-center justify-center rounded-lg border border-line px-6 text-lg font-semibold hover:bg-white"
+      >
+        Contact us
+      </a>
+      <p className="mt-3 text-muted">Or write to {CONTACT}</p>
+    </div>
   );
 }
 
