@@ -81,9 +81,9 @@ export function Pixel({ measure = true }: { measure?: boolean }) {
   return (
     <section aria-label="Cookies" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white text-ink">
       <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 md:px-12">
-        <p className="leading-snug">Can we use Meta cookies to see which ads work? <a href="/privacy#cookies" target="_blank" className="font-semibold underline underline-offset-4">Read more</a></p>
+        <p className="leading-snug">Do you accept cookies? They help us with our ads. <a href="/privacy#cookies" target="_blank" className="font-semibold underline underline-offset-4">Read more</a></p>
         <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
-          {([["no", "No, thanks"], ["yes", "Yes, that's fine"]] as const).map(([value, label]) => (
+          {([["no", "No, thanks"], ["yes", "Accept"]] as const).map(([value, label]) => (
             <button key={value} type="button" onClick={() => choose(value)} className="min-h-11 rounded-xl border-2 border-pine px-4 font-semibold hover:bg-pine hover:text-white">{label}</button>
           ))}
         </div>
