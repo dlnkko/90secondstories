@@ -207,41 +207,41 @@ function Contact({ story }: { story: Story }) {
   );
 }
 
-// On a phone, the share sheet's "Save Video" puts the film straight into the photo gallery. Elsewhere it downloads.
 function Film({ story }: { story: Story }) {
-  const [saving, setSaving] = useState(false);
-  const name = `${story.title || "My film"}.mp4`;
+  const [shared, setShared] = useState<"" | "copied" | "manual">("");
 
-  async function save() {
-    setSaving(true);
-    try {
-      const response = await fetch(story.film);
-      if (!response.ok) throw new Error("download");
-      const file = new File([await response.blob()], name, { type: "video/mp4" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: story.title });
-      } else {
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(file);
-        link.download = name;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  // A phone opens its own share menu. A computer copies the link.
+  async function share() {
+    if (window.matchMedia("(pointer: coarse)").matches && navigator.share) {
+      try {
+        await navigator.share({ title: story.title, url: story.share });
+        return;
+      } catch (failure) {
+        if ((failure as Error)?.name === "AbortError") return;
       }
-    } catch (failure) {
-      if ((failure as Error)?.name !== "AbortError") window.location.assign(`${story.film}?save=1`);
     }
-    setSaving(false);
+    try {
+      await navigator.clipboard.writeText(story.share);
+      setShared("copied");
+    } catch {
+      setShared("manual");
+    }
   }
 
   return (
     <>
       <h1 className="font-display text-4xl leading-tight">{story.title}</h1>
-      <video src={story.film} controls playsInline preload="metadata" className="mt-6 aspect-[9/16] w-full rounded-lg bg-ink" />
-      <button type="button" onClick={save} disabled={saving} className={`${button} mt-6 w-full`}>
-        {saving ? "Getting your film…" : "Save to my phone"}
-      </button>
-      <p className="mt-3 text-muted">On iPhone, choose &ldquo;Save Video&rdquo; to keep it in Photos.</p>
-      <p className="mt-6 text-lg">This page is private. Keep the link, or share it with the people who were there.</p>
+      <video src={`${story.film}#t=0.1`} controls playsInline preload="metadata" className="mt-6 aspect-[9/16] w-full rounded-lg bg-ink" />
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <a href={`${story.film}?save=1`} download className={`${button} text-center`}>Download</a>
+        <button type="button" onClick={share} className="rounded-lg border-2 border-ink px-6 py-4 text-lg font-semibold hover:bg-white">Share link</button>
+      </div>
+      <p role="status" className="mt-3 text-lg break-words">
+        {shared === "copied" && <><strong>Link copied.</strong> Paste it in a message: {story.share}</>}
+        {shared === "manual" && <>Copy this link: <span className="font-semibold select-all">{story.share}</span></>}
+      </p>
+      <p className="mt-3 text-muted">On iPhone, the download goes to the Files app, in Downloads.</p>
+      <p className="mt-6 text-lg">Anyone with the share link can watch your film. This page is only for you.</p>
     </>
   );
 }

@@ -13,6 +13,8 @@ import { drawPreviewCast, drawRestOfCast, photoLooks, previewPeople } from "./pr
 import { filmPrice, MAX_PEOPLE } from "./price";
 import { createProject, getProject, resetStoryboard, saveProject } from "./store";
 import { ensureStoryBrief } from "./story-brief";
+import { sharePath } from "./share";
+import { CANONICAL_ORIGIN } from "./site";
 import { castNames, twoAgeNames, twoAgesNotes } from "./two-ages";
 import type { Character, Project } from "./types";
 import { projectDeliveredSrc } from "./video-jobs";
@@ -362,5 +364,6 @@ export function publicStory(project: Project, order: Order | null) {
     })),
     emailSaved: Boolean(order?.email),
     film: ready ? `/api/stories/${project.id}/download` : "",
+    share: ready && order ? `${CANONICAL_ORIGIN}${sharePath(project)}` : "",
   } as const;
 }

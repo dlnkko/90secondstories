@@ -48,13 +48,13 @@ export async function sendStoryReady(to: string, storyId: string) {
   return send(
     to,
     "Your film is ready",
-    `Your 90-second film is ready.\n\nWatch it and save it to your phone:\n${page}\n\nDownload it:\n${film}?save=1\n\nThese links are private. Share them only with the people you want to see it.`,
+    `Your 90-second film is ready.\n\nWatch it, download it, or share it:\n${page}\n\nDownload it:\n${film}?save=1\n\nThis page is only for you. To send your film to someone, open it and tap Share link.`,
     `<div style="font-family:Georgia,serif;max-width:480px;margin:0 auto;padding:32px 16px;color:#241c15">
 <h1 style="font-size:26px;font-weight:normal">Your film is ready.</h1>
 <p style="font-size:16px;line-height:1.6">Your 90-second film is finished. Watch it, download it, and share it with the people who were there.</p>
 <p style="margin:28px 0"><a href="${page}" style="background:#241c15;color:#fff;padding:14px 24px;text-decoration:none;border-radius:6px">Watch and save my film</a></p>
 <p style="font-size:16px"><a href="${film}?save=1" style="color:#241c15">Download it</a></p>
-<p style="font-size:13px;color:#75695d">These links are private. Share them only with the people you want to see it.</p></div>`,
+<p style="font-size:13px;color:#75695d">This page is only for you. To send your film to someone, open it and tap Share link.</p></div>`,
     `story-ready/${storyId}/${to}`,
   );
 }

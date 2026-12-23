@@ -290,6 +290,19 @@ export async function getProject(id: string): Promise<Project | null> {
   return project;
 }
 
+// The one story whose id starts like this. Nothing when none does, or when two do.
+export async function findProjectId(prefix: string): Promise<string> {
+  let ids: string[];
+  if (databaseReady()) {
+    const { data, error } = await (await createClient()).from("projects").select("id").like("id", `${prefix.replace(/_/g, "\\_")}%`).limit(2);
+    if (error) throw new Error(error.message);
+    ids = (data || []).map((row) => String(row.id));
+  } else {
+    ids = readLocalProjects().map((project) => project.id).filter((id) => id.startsWith(prefix));
+  }
+  return ids.length === 1 ? ids[0] : "";
+}
+
 // The column clock is what the library poll compares. Copy it onto the project so a later
 // check sees the same instant the database stored.
 export function stampTime(value: string | null | undefined) {
