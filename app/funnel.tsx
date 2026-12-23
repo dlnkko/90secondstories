@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { getAd, type AdKey } from "@/lib/ads";
 import { EXTRA_PERSON_USD, INCLUDED_PEOPLE, MAX_PEOPLE, PREVIEW_PEOPLE } from "@/lib/price";
 import { HeroCast, Sales } from "./sales";
 import { nameList, Spinner } from "./spinner";
@@ -27,13 +29,12 @@ const STYLES: { id: Style; label: string; text: string; image: string }[] = [
   { id: "pixar", label: "3D animated", text: "Soft light and expressive faces", image: "/samples/3d-cat.webp" },
   { id: "claymation", label: "Claymation", text: "Handmade, with fingerprints in the clay", image: "/samples/clay-cat.webp" },
 ];
+// Someone who comes from an ad answers its question first. See lib/ads.ts.
 const STEPS = ["story", "people", "moment", "place", "details", "heart", "feeling", "style", "review"] as const;
 const PHOTO_SIDE = 1600;
 // The server takes about 4 MB in one upload, so many photos travel smaller.
 const MAX_PHOTOS_BYTES = 3_600_000;
 const SMALL_PHOTO_SIDE = 960;
-const QUESTIONS = STEPS.length - 2;
-const REVIEW = STEPS.indexOf("review");
 
 const primary = "min-h-14 rounded-xl bg-marigold px-7 text-lg font-bold text-ink hover:bg-marigold-dark";
 const field = "w-full rounded-xl border border-line bg-white px-4 py-3 text-lg placeholder:text-muted";
@@ -41,12 +42,17 @@ const choice = "cursor-pointer rounded-xl border-2 border-transparent bg-white h
 
 const option = "flex min-h-12 cursor-pointer items-center justify-center rounded-xl border-2 border-line px-1 text-center font-semibold has-checked:border-pine has-checked:bg-pine has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink";
 
-export function Funnel() {
+export function Funnel({ adKey }: { adKey?: AdKey }) {
+  const ad = getAd(adKey);
+  const steps: readonly ("opening" | (typeof STEPS)[number])[] = ad ? ["opening", ...STEPS] : STEPS;
+  const REVIEW = steps.length - 1;
+  const QUESTIONS = REVIEW - 1;
   const [step, setStep] = useState(0);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
+  const [opening, setOpening] = useState("");
   const [story, setStory] = useState("");
-  const [people, setPeople] = useState<Person[]>([{ id: 1, name: "", about: "", photo: "" }]);
+  const [people, setPeople] = useState<Person[]>(() => (ad?.cast || [{ name: "" }]).map((person, index) => ({ about: "", photo: "", ...person, id: index + 1 })));
   const [moment, setMoment] = useState("");
   const [forWhom, setForWhom] = useState("");
   const [message, setMessage] = useState("");
@@ -57,13 +63,23 @@ export function Funnel() {
   const [ownFeeling, setOwnFeeling] = useState("");
   const [style, setStyle] = useState<Style | "">("");
   const heading = useRef<HTMLHeadingElement>(null);
-  const storyBox = useRef<HTMLTextAreaElement>(null);
+  const storyBox = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const heroForm = useRef<HTMLFormElement>(null);
   const [pastForm, setPastForm] = useState(false);
   const [sending, setSending] = useState(false);
   const router = useRouter();
-  const name = STEPS[step];
+  const name = steps[step];
   const finalFeeling = feeling === OTHER_FEELING ? ownFeeling.trim() : feeling;
+
+  // A short first answer lives in the field it belongs to, so changing it in either place changes both.
+  const firstAnswer = ad?.into === "person" ? people[0].name : ad?.into === "forWhom" ? forWhom : opening;
+  const secondQuestion = ad?.then.replace("{name}", people[0].name.trim() || "them") || "";
+
+  function answerFirst(text: string) {
+    if (ad?.into === "person") changePerson(people[0].id, { name: text });
+    else if (ad?.into === "forWhom") setForWhom(text);
+    else setOpening(text);
+  }
 
   // The phone's back gesture goes to the previous question, not out of the page.
   useEffect(() => {
@@ -97,7 +113,8 @@ export function Funnel() {
   }
 
   function problem() {
-    if (name === "story" && story.trim().length < MIN_STORY) return "Tell us a little more. Two or three sentences is enough to start.";
+    if (name === "opening" && !firstAnswer.trim()) return "Type your answer to start. A few words is enough.";
+    if (name === "story" && `${opening.trim()} ${story.trim()}`.trim().length < MIN_STORY) return "Tell us a little more. Two or three sentences is enough to start.";
     if (name === "people" && !people.some((person) => person.name.trim())) return "Add at least one name.";
     if (name === "people" && people.some((person) => !person.name.trim() && (person.about.trim() || person.photo))) return "Add a name for everyone you described.";
     if (name === "people") {
@@ -123,7 +140,11 @@ export function Funnel() {
 
   // Everything the customer told us, as one text the story writer reads.
   function storyText() {
-    const lines = [story.trim(), "", "Main people (use these exact names):"];
+    // An answer to an ad only makes sense next to its question.
+    const told = ad
+      ? [[ad.ask, firstAnswer], [secondQuestion, story]].filter(([, answer]) => answer.trim()).map(([question, answer]) => `We asked: ${question}\nThey answered: ${answer.trim()}`)
+      : [story.trim()];
+    const lines = [...told, "", "Main people (use these exact names):"];
     for (const person of cast) lines.push(`- ${person.name.trim()}: ${[kindOf(person), aboutOf(person)].filter(Boolean).join(", ")}`);
     if (moment.trim()) lines.push(`The moment that matters most, the emotional peak of the film: ${moment.trim()}`);
     if (place.trim()) lines.push(`Where: ${place.trim()}`);
@@ -174,9 +195,9 @@ export function Funnel() {
   }
 
   // From the summary: change one answer and come straight back.
-  function edit(target: (typeof STEPS)[number]) {
+  function edit(target: (typeof steps)[number]) {
     setEditing(true);
-    go(STEPS.indexOf(target));
+    go(steps.indexOf(target));
   }
 
   function changePerson(id: number, patch: Partial<Person>) {
@@ -199,7 +220,11 @@ export function Funnel() {
   const alert = error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>;
   const cast = people.filter((person) => person.name.trim());
 
-  if (name === "story") {
+  if (step === 0) {
+    const box = {
+      ref: (element: HTMLTextAreaElement | HTMLInputElement | null) => { storyBox.current = element; },
+      className: "block w-full resize-none rounded-xl bg-white px-3 py-2 text-lg placeholder:text-muted",
+    };
     return (
       <main>
         <section className="bg-pine text-white [--focus:#fff] lg:grid lg:min-h-dvh lg:grid-cols-[1.25fr_1fr]">
@@ -214,30 +239,45 @@ export function Funnel() {
                 ))}
               </nav>
             </div>
-            <h1 className="font-display text-[2.4rem] leading-[1.02] text-balance sm:text-5xl lg:mt-6 lg:text-[clamp(2.75rem,min(4.6vw,7.6vh),4.5rem)]">The best stories of your life were never filmed.</h1>
-            <p className="mt-3 text-lg md:text-xl">Tell us one. We&apos;ll make it a 90-second animated film.</p>
+            <h1 className="font-display text-[2.4rem] leading-[1.02] text-balance sm:text-5xl lg:mt-6 lg:text-[clamp(2.75rem,min(4.6vw,7.6vh),4.5rem)]">{ad ? ad.ask : "The best stories of your life were never filmed."}</h1>
+            <p className="mt-3 text-lg md:text-xl">{ad ? ad.promise : "Tell us one. We'll make it a 90-second animated film."}</p>
             <div className="mt-5 rounded-2xl bg-white p-2 text-ink [--focus:var(--color-marigold)]">
-              <label htmlFor="story" className="block px-3 pt-2 text-lg font-bold">What happened?</label>
-              <textarea
-                id="story"
-                ref={storyBox}
-                rows={3}
-                maxLength={5000}
-                value={story}
-                onChange={(event) => setStory(event.target.value)}
-                placeholder="Grandpa got on the wrong bus in 1962, and the only empty seat was next to her…"
-                className="block w-full resize-none rounded-xl bg-white px-3 py-2 text-lg placeholder:text-muted"
-              />
+              <label htmlFor="story" className="block px-3 pt-2 text-lg font-bold">{ad ? "Your answer" : "What happened?"}</label>
+              {!ad ? (
+                <textarea
+                  id="story"
+                  rows={3}
+                  maxLength={5000}
+                  value={story}
+                  onChange={(event) => setStory(event.target.value)}
+                  placeholder="Grandpa got on the wrong bus in 1962, and the only empty seat was next to her…"
+                  {...box}
+                />
+              ) : ad.into ? (
+                <input id="story" value={firstAnswer} maxLength={ad.into === "person" ? 60 : 120} autoComplete="off" onChange={(event) => answerFirst(event.target.value)} placeholder={ad.placeholder} {...box} />
+              ) : (
+                <textarea id="story" rows={2} maxLength={1000} value={firstAnswer} onChange={(event) => answerFirst(event.target.value)} placeholder={ad.placeholder} {...box} />
+              )}
               {error && <p role="alert" className="px-3 pb-2 font-semibold text-alarm">{error}</p>}
               <div className="mt-1 flex flex-wrap items-center gap-2 [--focus:var(--color-ink)]">
-                {!story && STARTERS.map((starter) => (
+                {!ad && !story && STARTERS.map((starter) => (
                   <button key={starter.label} type="button" onClick={() => start(starter.text)} className="min-h-11 flex-1 rounded-xl bg-paper px-2 font-semibold whitespace-nowrap hover:bg-marigold sm:px-3">
                     {starter.label}
                   </button>
                 ))}
-                <button type="submit" className={`${primary} w-full`}>{editing ? "Save my story" : "Start my film"}</button>
+                <button type="submit" className={`${primary} w-full`}>{editing ? (ad ? "Save my answer" : "Save my story") : "Start my film"}</button>
               </div>
             </div>
+            {/* The ad gave them the idea, but the story can be any other. */}
+            {ad && !editing && (
+              <Link href="/" className="mt-3 flex min-h-16 items-center justify-between gap-4 rounded-2xl border-2 border-white px-5 py-3 hover:bg-white hover:text-ink">
+                <span>
+                  <span className="block text-lg leading-snug font-bold">Tell a different story</span>
+                  <span className="block leading-snug">Start from scratch with any memory</span>
+                </span>
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 shrink-0 fill-none stroke-current stroke-[3]"><path d="M9 5l7 7-7 7" /></svg>
+              </Link>
+            )}
             <ul className="mt-5 grid gap-x-6 gap-y-2 text-lg sm:grid-cols-2 lg:mb-auto">
               {["See your characters free", "From $39, one payment", "Ready in under 30 minutes", "Money back if you don't like it"].map((item) => (
                 <li key={item} className="flex items-center gap-3">
@@ -280,6 +320,15 @@ export function Funnel() {
       </div>
 
       <form onSubmit={submit} noValidate>
+        {name === "story" && ad && (
+          <>
+            {title(secondQuestion)}
+            <p className="mt-3 text-lg">Tell it the way you&apos;d tell a friend. Two or three sentences is enough.</p>
+            <label htmlFor="what-happened" className="mt-6 block text-lg font-semibold">The story</label>
+            <textarea id="what-happened" rows={5} maxLength={5000} value={story} onChange={(event) => setStory(event.target.value)} placeholder={ad.thenPlaceholder} className={`${field} mt-2 block`} />
+          </>
+        )}
+
         {name === "people" && (
           <>
             {title("Who are the main characters?")}
@@ -394,6 +443,7 @@ export function Funnel() {
           <>
             {title("Here's what we'll film.")}
             <dl inert={sending} className="mt-6 divide-y divide-paper rounded-xl bg-white px-5">
+              {ad && !ad.into && <Answer label={ad.ask} onEdit={() => edit("opening")}>{opening.trim()}</Answer>}
               <Answer label="Story" onEdit={() => edit("story")}>{story.trim()}</Answer>
               <Answer label="Cast" onEdit={() => edit("people")}>
                 <ul className="space-y-3">
