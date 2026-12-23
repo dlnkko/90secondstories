@@ -10,7 +10,9 @@ import { nameList, Spinner } from "./spinner";
 
 // age says how old to draw them, compared with their photo. "both" shows them young and then older, with or without a photo.
 type Age = "younger" | "older" | "both";
-type Person = { id: number; name: string; about: string; photo: string; file?: Blob; age?: Age; years?: string; endYears?: string; photoIs?: "then" | "now" };
+type Kind = "male" | "female" | "animal";
+type Person = { id: number; name: string; kind?: Kind; about: string; photo: string; file?: Blob; age?: Age; years?: string; endYears?: string; photoIs?: "then" | "now" };
+const KINDS = [["male", "Man or boy", "man or boy"], ["female", "Woman or girl", "woman or girl"], ["animal", "Pet or animal", "pet or animal"]] as const;
 type Style = "pixar" | "claymation";
 
 const MIN_STORY = 40;
@@ -101,6 +103,8 @@ export function Funnel() {
     if (name === "people") {
       const bare = people.find((person) => person.name.trim() && !person.photo && !person.about.trim());
       if (bare) return `Add a photo of ${bare.name.trim()}, or describe them in a few words.`;
+      const unknown = people.find((person) => person.name.trim() && !person.kind);
+      if (unknown) return `Tell us if ${unknown.name.trim()} is a man, a woman, or a pet.`;
     }
     if (name === "feeling" && !feeling) return "Pick the one that fits best.";
     if (name === "feeling" && !finalFeeling) return "Tell us how it should feel.";
@@ -120,7 +124,7 @@ export function Funnel() {
   // Everything the customer told us, as one text the story writer reads.
   function storyText() {
     const lines = [story.trim(), "", "Main people (use these exact names):"];
-    for (const person of cast) lines.push(`- ${person.name.trim()}${aboutOf(person) ? `: ${aboutOf(person)}` : ""}`);
+    for (const person of cast) lines.push(`- ${person.name.trim()}: ${[kindOf(person), aboutOf(person)].filter(Boolean).join(", ")}`);
     if (moment.trim()) lines.push(`The moment that matters most, the emotional peak of the film: ${moment.trim()}`);
     if (place.trim()) lines.push(`Where: ${place.trim()}`);
     if (when.trim()) lines.push(`When: ${when.trim()}`);
@@ -143,7 +147,7 @@ export function Funnel() {
       await Promise.all([...files].map(async ([id, file]) => files.set(id, await shrinkPhoto(file, SMALL_PHOTO_SIDE).catch(() => file))));
     }
     const list = cast.map((person) => {
-      const entry: { name: string; about: string; photo?: number; age?: string; years?: number; twoAges?: { then: number; now: number; photoIs: string } } = { name: person.name.trim(), about: aboutOf(person) };
+      const entry: { name: string; about: string; kind?: Kind; photo?: number; age?: string; years?: number; twoAges?: { then: number; now: number; photoIs: string } } = { name: person.name.trim(), about: aboutOf(person), kind: person.kind };
       const file = files.get(person.id);
       if (file) {
         form.append("photo", file, `${person.id}.jpg`);
@@ -265,7 +269,7 @@ export function Funnel() {
           <>
             {title("Who are the main characters?")}
             <p className="mt-3 text-lg">Add up to {INCLUDED_PEOPLE} people or pets. We&apos;ll draw the first 3 for free, so you can see them before you pay.</p>
-            <p className="mt-2 text-lg">For each one, add a photo or describe them. Photos of one clear face work best. If it&apos;s from another time, we can make them younger or older.</p>
+            <p className="mt-2 text-lg">For each one, add a photo or describe them. Clear faces work best, and other people in the photo are left out. If it&apos;s from another time, we can make them younger or older.</p>
             <ul className="mt-6 space-y-4">
               {people.map((person, index) => (
                 <PersonCard
@@ -384,7 +388,7 @@ export function Funnel() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={person.photo} alt="" className="size-12 rounded-xl object-cover" />
                       )}
-                      <span><strong>{person.name.trim()}</strong>{aboutOf(person) && `, ${aboutOf(person)}`}{agesOf(person)}</span>
+                      <span><strong>{person.name.trim()}</strong>, {kindOf(person)}{aboutOf(person) && `, ${aboutOf(person)}`}{agesOf(person)}</span>
                     </li>
                   ))}
                 </ul>
@@ -434,6 +438,10 @@ async function charactersDrawn(id: string) {
     await Promise.race([Promise.all(pictures), new Promise((resolve) => setTimeout(resolve, 8000))]);
     return;
   }
+}
+
+function kindOf(person: Person) {
+  return KINDS.find(([kind]) => kind === person.kind)?.[2] || "";
 }
 
 function agesOf(person: Person) {
@@ -511,7 +519,7 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
           {person.photo ? (
             <>
               <p className="mt-3">
-                {person.age === "both" ? "Same face at two ages: young, and then years later." : person.age ? `Same face, ${person.age}, in clothes that fit your story.` : "Just like this photo: same face, same age, same clothes."}
+                {person.kind === "animal" && !person.age ? "Just like this photo. We'll draw only your pet, even if someone is holding it." : person.age === "both" ? "Same face at two ages: young, and then years later." : person.age ? `Same face, ${person.age}${person.kind === "animal" ? "" : ", in clothes that fit your story"}.` : "Just like this photo: same face, same age, same clothes. Only they will be drawn."}
               </p>
               <button
                 type="button"
@@ -532,6 +540,17 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
           )}
         </div>
       </div>
+      <fieldset className="mt-4">
+        <legend className="font-semibold">Who is this?</legend>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {KINDS.map(([kind, label]) => (
+            <label key={kind} className={option}>
+              <input type="radio" name={`kind-${person.id}`} checked={person.kind === kind} onChange={() => { onError(""); onChange({ kind }); }} className="sr-only" />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {person.photo && (
         <fieldset className="mt-4">
           <legend className="font-semibold">How old are they in your story?</legend>

@@ -106,6 +106,8 @@ export type Character = {
   // Realistic song videos: no photo was uploaded, so this person is written in words.
   wordsOnly?: boolean;
   sourceRefId?: string;
+  // What the customer said they are. A photo can show other people too, and only this one is drawn.
+  kind?: "male" | "female" | "animal";
   // What Gemini saw in their photo: age, face, and clothes.
   photoLook?: string;
   // The customer asked for another age than the photo's, and maybe which one.

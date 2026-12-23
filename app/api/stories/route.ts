@@ -59,6 +59,7 @@ function readPeople(value: FormDataEntryValue | null): StoryPerson[] | undefined
     return {
       name: String(person.name || ""),
       about: String(person.about || ""),
+      ...(person.kind === "male" || person.kind === "female" || person.kind === "animal" ? { kind: person.kind } : {}),
       ...(Number.isInteger(photo) && photo >= 0 ? { photo } : {}),
       ...(person.age === "younger" || person.age === "older" ? { age: person.age } : {}),
       ...(age(person.years) ? { years: age(person.years) } : {}),

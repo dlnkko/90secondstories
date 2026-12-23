@@ -30,6 +30,7 @@ export type StoryPhoto = { name: string; buffer: Buffer; mime: string };
 export type StoryPerson = {
   name: string;
   about: string;
+  kind?: Character["kind"];
   photo?: number;
   age?: "younger" | "older";
   years?: number;
@@ -93,6 +94,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
       isExtra: false,
       lookConfirmed: false,
       clips: [],
+      ...(person.kind ? { kind: person.kind } : {}),
       ...(sourceRefId ? { sourceRefId } : {}),
       ...more,
     });

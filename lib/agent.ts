@@ -1249,6 +1249,7 @@ async function executeTool(
           lookRevisionUsed: Boolean(prior?.lookRevisionUsed),
           sourceRefId: prior?.sourceRefId,
           ...(prior?.lookPrompt ? { lookPrompt: prior.lookPrompt } : {}),
+          ...(prior?.kind ? { kind: prior.kind } : {}),
           ...(prior?.photoLook ? { photoLook: prior.photoLook } : {}),
           ...(prior?.photoAge ? { photoAge: prior.photoAge, photoYears: prior.photoYears } : {}),
           ...(prior?.drawFrom ? { drawFrom: prior.drawFrom } : {}),

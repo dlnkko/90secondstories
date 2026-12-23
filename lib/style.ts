@@ -307,6 +307,21 @@ export function characterLookPrompt(character: Character, style: VisualStyle, sc
   return `${imageStyleLead(style)} portrait of ${portraitSubject(character, script)}.${aged}${wearing}${missing} ${portraitCraft(style)} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
+const ANIMAL_FRAME = "One animal alone, its whole body in frame, sitting on the ground, centered, facing the camera, plain gray background.";
+
+// A pet is often in someone's arms. Only the pet is drawn, sitting by itself.
+function animalFromPhotoPrompt(style: VisualStyle, character: Character) {
+  const craft =
+    style === "claymation"
+      ? "Rebuild the animal in the attached photo as a hand-sculpted stop-motion clay puppet: a few strong features, matte clay with fingerprints and tool marks, and fur in thick clumps of clay. No photographic fur."
+      : style === "realistic"
+        ? "Keep the animal in the attached photo as a real animal in a real photograph. Not illustrated, not 3D, and not clay."
+        : "Redesign the animal in the attached photo as a character from a 3D animated family film. Clearly a cartoon: simplified shapes, big expressive eyes, and soft sculpted fur. It must never pass for a photo.";
+  const age = character.photoYears ? `${character.photoYears} years old` : character.photoAge === "older" ? "much older" : "much younger";
+  const aged = character.photoAge ? ` Draw it ${age}, not at the age in the photo.` : "";
+  return `${imageStyleLead(style)} portrait of an animal. ${craft} The family must recognize it: keep its breed, the fur colors, every marking in the same place, the ears, the eye color, and its own collar if it has one.${aged}${characterKind(character)} Leave out every person in the photo: no hands, no arms, nobody holding it, and none of their clothes. ${ANIMAL_FRAME}`;
+}
+
 // The photo alone decides who they are, how old they are, and what they wear. Only the style changes, unless the customer asked for another age.
 export function characterLookFromPhotoPrompt(style: VisualStyle, lookNote = "", character?: Character) {
   const craft =
@@ -317,6 +332,7 @@ export function characterLookFromPhotoPrompt(style: VisualStyle, lookNote = "", 
         : "Redesign the person or animal in the attached photo as a character from a 3D animated family film. Clearly a cartoon: simplified shapes, a larger head, big expressive eyes, smooth stylized skin, and sculpted hair. No pores, no photographic skin, and no photographic hair. It must never pass for a photo.";
   const likeness =
     "The family must recognize them: keep the face shape, the nose, the eye color, the smile, the skin tone, and the hair texture of the photo.";
+  if (character?.kind === "animal") return animalFromPhotoPrompt(style, character);
   const older = character?.photoAge === "older";
   let who = " Keep the hair color and the age they have in the photo.";
   let clothes = " Wearing the clothes shown in the attached photo, in the same colors.";
@@ -333,7 +349,8 @@ export function characterLookFromPhotoPrompt(style: VisualStyle, lookNote = "", 
   }
   const note = lookNote.trim().slice(0, 180);
   const extra = note ? ` Where it does not fight the photo, also use: ${note}.` : "";
-  return `${imageStyleLead(style)} portrait. ${craft} ${likeness}${who}${clothes}${extra} One character, seen from the waist up, facing the camera, plain gray background.`;
+  const only = character?.kind ? ` Draw only the ${character.kind === "male" ? "man or boy" : "woman or girl"} in the photo${character.photoLook ? `: ${character.photoLook.split(/(?<=[.!?])\s/)[0].replace(/[. ]+$/, "")}` : ""}. Leave out everyone else, every animal, and anything they hold.` : "";
+  return `${imageStyleLead(style)} portrait. ${craft} ${likeness}${who}${clothes}${extra}${character?.photoAge ? only.replace(/: .*?(?=\. Leave out)/, "") : only} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
 export function characterAnchorPrompt(name: string, style: VisualStyle) {
@@ -367,7 +384,7 @@ function characterKind(character: Character) {
 
 export function characterLookFromTextPrompt(character: Character, style: VisualStyle) {
   const look = (character.lookPrompt || character.description || "").trim().replace(/[. ]+$/, "");
-  return `${imageStyleLead(style)} portrait of ${character.name}: ${look}.${characterKind(character)} ${portraitCraft(style)} One character, seen from the waist up, facing the camera, plain gray background.`;
+  return `${imageStyleLead(style)} portrait of ${character.name}: ${look}.${characterKind(character)} ${portraitCraft(style)} ${character.kind === "animal" ? `No people. ${ANIMAL_FRAME}` : "One character, seen from the waist up, facing the camera, plain gray background."}`;
 }
 
 export function characterLookRevisionPrompt(character: Character, style: VisualStyle, notes: string) {

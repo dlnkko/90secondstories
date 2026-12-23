@@ -27,6 +27,7 @@ Rules:
 - The age is the age in the story, not today. Take it from what they wrote about the person, or from the story. If nobody says, choose an age that fits the story.
 - Fill in only what they left open, using the story, the place, and the year: clothes, hair, and glasses of that time and place. Ordinary, believable choices. Nothing glamorous and nothing in costume.
 - With a photo, the photo decides everything and the story decides nothing. Describe only what you see in it: the age they look in the photo, build, face, hair, skin, and the clothes they wear in it. Ignore any other age or clothes the story gives them.
+- After a name it may say what they are: a man or boy, a woman or girl, or an animal. That is always right. When the photo shows others too, describe only the one that matches, never whoever holds them or stands beside them. If several match, take the most prominent one.
 - With a photo marked younger or older, keep the face, eyes, and skin tone of the photo, and describe the same person at the age asked for. Give that age as an exact number right after what they are, like "Woman, 24,". Without a number, take the age from the story, and if the story does not say, choose one clearly on that side of the photo. Hair color, hairline, and build are those of that age. Glasses they wear in the photo stay. The clothes are the ones they wear in the story, right for its place and year.
 - "Young" and "Older" with the same name are one person at two ages. Both keep the same face, eyes, skin tone, and any lasting mark. The hair, build, and clothes are those of each age and time, and the clothes of the two are clearly different.
 - A pet is that animal, with its breed, color, and size. Clothes only if the customer gave it some.
@@ -53,7 +54,13 @@ export function photoLooks(project: Project) {
   return lines.length ? `\n\nHow these people look, as they were already drawn. This is their age and their clothes in the film:\n${lines.join("\n")}` : "";
 }
 
+const KIND = { male: "a man or boy", female: "a woman or girl", animal: "an animal" };
+
 function photoMark(character: Character) {
+  return `${character.kind ? ` (${KIND[character.kind]})` : ""}${photoNote(character)}`;
+}
+
+function photoNote(character: Character) {
   if (!character.sourceRefId) return character.photoYears ? ` (no photo, ${character.photoYears} years old here)` : " (no photo)";
   if (!character.photoAge) return " (photo uploaded)";
   return ` (photo uploaded, make them ${character.photoAge} than in the photo${character.photoYears ? `: ${character.photoYears} years old` : ""})`;
