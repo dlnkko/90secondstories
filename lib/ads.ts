@@ -1,5 +1,5 @@
-// Each ad links to /?s=<key> and opens on its own first question. Everything after the second question is the same for everyone.
-// The questions are wider than the ads, so people can answer about their own family. A button leads to the normal page for any other story.
+// Each ad links to /?s=<key> and opens inside the form, on its own first question. Everything after the second question is the same for everyone.
+// The questions are wider than the ads, so people can answer about their own family. A button leads to "own", for any other story.
 // The copy is in British English because these ads run in the UK.
 
 type Ad = {
@@ -95,6 +95,14 @@ export const ADS = {
     into: "person",
     then: "What story do you always tell about {name}?",
     thenPlaceholder: "The summer he taught the whole street to dance…",
+  },
+  // Not an ad: where "Tell a different story" leads.
+  own: {
+    ask: "What story do you want to tell?",
+    promise: "Any memory, any people. We'll make it a 90-second animated film.",
+    placeholder: "The holiday where everything went wrong",
+    then: "What happened?",
+    thenPlaceholder: "The caravan rolled down the hill, and we all ran after it in our pyjamas…",
   },
 } satisfies Record<string, Ad>;
 

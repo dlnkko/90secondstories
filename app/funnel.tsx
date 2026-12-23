@@ -47,8 +47,10 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
   const ad = getAd(adKey);
   const steps: readonly ("opening" | (typeof STEPS)[number])[] = ad ? ["opening", ...STEPS] : STEPS;
   const REVIEW = steps.length - 1;
-  const QUESTIONS = REVIEW - 1;
+  const QUESTIONS = ad ? REVIEW : REVIEW - 1;
   const [step, setStep] = useState(0);
+  // The landing's story box is not counted as a question. An ad's first question is.
+  const question = ad ? step + 1 : step;
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [opening, setOpening] = useState("");
@@ -65,7 +67,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
   const [ownFeeling, setOwnFeeling] = useState("");
   const [style, setStyle] = useState<Style | "">("");
   const heading = useRef<HTMLHeadingElement>(null);
-  const storyBox = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
+  const storyBox = useRef<HTMLTextAreaElement>(null);
   const heroForm = useRef<HTMLFormElement>(null);
   const [pastForm, setPastForm] = useState(false);
   const [sending, setSending] = useState(false);
@@ -104,10 +106,10 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
   }, [step]);
 
   useEffect(() => {
-    if (!step) return;
+    if (!step && !ad) return;
     window.scrollTo(0, 0);
-    heading.current?.focus();
-  }, [step]);
+    if (step) heading.current?.focus();
+  }, [step, ad]);
 
   function go(next: number) {
     setError("");
@@ -226,11 +228,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
   const alert = error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>;
   const cast = people.filter((person) => person.name.trim());
 
-  if (step === 0) {
-    const box = {
-      ref: (element: HTMLTextAreaElement | HTMLInputElement | null) => { storyBox.current = element; },
-      className: "block w-full resize-none rounded-xl bg-white px-3 py-2 text-lg placeholder:text-muted",
-    };
+  if (name === "story" && !ad) {
     return (
       <main>
         <section className="bg-pine text-white [--focus:#fff] lg:grid lg:min-h-dvh lg:grid-cols-[1.25fr_1fr]">
@@ -245,45 +243,30 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
                 ))}
               </nav>
             </div>
-            <h1 className="font-display text-[2.4rem] leading-[1.02] text-balance sm:text-5xl lg:mt-6 lg:text-[clamp(2.75rem,min(4.6vw,7.6vh),4.5rem)]">{ad ? ad.ask : "The best stories of your life were never filmed."}</h1>
-            <p className="mt-3 text-lg md:text-xl">{ad ? ad.promise : "Tell us one. We'll make it a 90-second animated film."}</p>
+            <h1 className="font-display text-[2.4rem] leading-[1.02] text-balance sm:text-5xl lg:mt-6 lg:text-[clamp(2.75rem,min(4.6vw,7.6vh),4.5rem)]">The best stories of your life were never filmed.</h1>
+            <p className="mt-3 text-lg md:text-xl">Tell us one. We&apos;ll make it a 90-second animated film.</p>
             <div className="mt-5 rounded-2xl bg-white p-2 text-ink [--focus:var(--color-marigold)]">
-              <label htmlFor="story" className="block px-3 pt-2 text-lg font-bold">{ad ? "Your answer" : "What happened?"}</label>
-              {!ad ? (
-                <textarea
-                  id="story"
-                  rows={3}
-                  maxLength={5000}
-                  value={story}
-                  onChange={(event) => setStory(event.target.value)}
-                  placeholder="Grandpa got on the wrong bus in 1962, and the only empty seat was next to her…"
-                  {...box}
-                />
-              ) : ad.into ? (
-                <input id="story" value={firstAnswer} maxLength={ad.into === "person" ? 60 : 120} autoComplete="off" onChange={(event) => answerFirst(event.target.value)} placeholder={ad.placeholder} {...box} />
-              ) : (
-                <textarea id="story" rows={2} maxLength={1000} value={firstAnswer} onChange={(event) => answerFirst(event.target.value)} placeholder={ad.placeholder} {...box} />
-              )}
+              <label htmlFor="story" className="block px-3 pt-2 text-lg font-bold">What happened?</label>
+              <textarea
+                id="story"
+                ref={storyBox}
+                rows={3}
+                maxLength={5000}
+                value={story}
+                onChange={(event) => setStory(event.target.value)}
+                placeholder="Grandpa got on the wrong bus in 1962, and the only empty seat was next to her…"
+                className="block w-full resize-none rounded-xl bg-white px-3 py-2 text-lg placeholder:text-muted"
+              />
               {error && <p role="alert" className="px-3 pb-2 font-semibold text-alarm">{error}</p>}
               <div className="mt-1 flex flex-wrap items-center gap-2 [--focus:var(--color-ink)]">
-                {!ad && !story && STARTERS.map((starter) => (
+                {!story && STARTERS.map((starter) => (
                   <button key={starter.label} type="button" onClick={() => start(starter.text)} className="min-h-11 flex-1 rounded-xl bg-paper px-2 font-semibold whitespace-nowrap hover:bg-marigold sm:px-3">
                     {starter.label}
                   </button>
                 ))}
-                <button type="submit" className={`${primary} w-full`}>{editing ? (ad ? "Save my answer" : "Save my story") : "Start my film"}</button>
+                <button type="submit" className={`${primary} w-full`}>{editing ? "Save my story" : "Start my film"}</button>
               </div>
             </div>
-            {/* The ad gave them the idea, but the story can be any other. */}
-            {ad && !editing && (
-              <Link href="/" className="mt-3 flex min-h-16 items-center justify-between gap-4 rounded-2xl border-2 border-white px-5 py-3 hover:bg-white hover:text-ink">
-                <span>
-                  <span className="block text-lg leading-snug font-bold">Tell a different story</span>
-                  <span className="block leading-snug">Start from scratch with any memory</span>
-                </span>
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 shrink-0 fill-none stroke-current stroke-[3]"><path d="M9 5l7 7-7 7" /></svg>
-              </Link>
-            )}
             <ul className="mt-5 grid gap-x-6 gap-y-2 text-lg sm:grid-cols-2 lg:mb-auto">
               {["See your characters free", "From $39, one payment", "Ready in under 30 minutes", "Money back if you don't like it"].map((item) => (
                 <li key={item} className="flex items-center gap-3">
@@ -314,18 +297,33 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
   return (
     <main className="mx-auto max-w-2xl px-5 py-6 md:py-12">
       <div className="mb-8 flex items-center gap-4">
-        <button type="button" disabled={sending} onClick={() => window.history.back()} className="-ml-3 min-h-11 px-3 font-semibold underline underline-offset-4 disabled:invisible">Back</button>
-        {step <= QUESTIONS && (
+        {step > 0
+          ? <button type="button" disabled={sending} onClick={() => window.history.back()} className="-ml-3 min-h-11 px-3 font-semibold underline underline-offset-4 disabled:invisible">Back</button>
+          : <p className="flex min-h-11 items-center font-display text-lg leading-none">90 Second Stories</p>}
+        {question <= QUESTIONS && (
           <>
             <div aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-white">
-              <div className="h-full bg-pine transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(step / QUESTIONS) * 100}%` }} />
+              <div className="h-full bg-pine transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(question / QUESTIONS) * 100}%` }} />
             </div>
-            <p className="tabular-nums">{step} of {QUESTIONS}</p>
+            <p className="tabular-nums">{question} of {QUESTIONS}</p>
           </>
         )}
       </div>
 
       <form onSubmit={submit} noValidate>
+        {name === "opening" && ad && (
+          <>
+            {title(ad.ask)}
+            <p className="mt-3 text-lg">{ad.promise}</p>
+            <label htmlFor="opening" className="mt-6 block text-lg font-semibold">Your answer</label>
+            {ad.into ? (
+              <input id="opening" value={firstAnswer} maxLength={ad.into === "person" ? 60 : 120} autoComplete="off" onChange={(event) => answerFirst(event.target.value)} placeholder={ad.placeholder} className={`${field} mt-2`} />
+            ) : (
+              <textarea id="opening" rows={3} maxLength={1000} value={firstAnswer} onChange={(event) => answerFirst(event.target.value)} placeholder={ad.placeholder} className={`${field} mt-2 block`} />
+            )}
+          </>
+        )}
+
         {name === "story" && ad && (
           <>
             {title(secondQuestion)}
@@ -498,6 +496,22 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
               ? "Skip this one"
               : "Continue"}
         </button>
+        {name === "opening" && !editing && (
+          <>
+            {/* The ad gave them the idea, but the story can be any other. */}
+            {adKey !== "own" && (
+              <Link href="/?s=own" className="mt-3 flex min-h-16 items-center justify-between gap-4 rounded-xl border-2 border-pine px-5 py-3 hover:bg-white">
+                <span>
+                  <span className="block text-lg leading-snug font-bold">Tell a different story</span>
+                  <span className="block leading-snug">Start from scratch with any memory</span>
+                </span>
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 shrink-0 fill-none stroke-current stroke-[3]"><path d="M9 5l7 7-7 7" /></svg>
+              </Link>
+            )}
+            {/* Room for the cookie question, which covers the bottom of the screen. */}
+            <p className="mt-6 pb-32">Seeing your characters is free. Films start at $39, and you get your money back if you don&apos;t like yours. <a href="/privacy" target="_blank" className="font-semibold underline underline-offset-4">Privacy and cookies</a></p>
+          </>
+        )}
       </form>
     </main>
   );
