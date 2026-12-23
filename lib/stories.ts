@@ -206,6 +206,7 @@ function filmPlanned(project: Project) {
   return project.scenes.length > 0 && !project.planStage && looksReady(project);
 }
 
+const START_GRACE_MS = 2 * 60 * 1000;
 const NO_EMAIL_MS = 30 * 60 * 1000;
 // No new render step starts after this, which leaves a slow one (cutting, joining) over three minutes to finish.
 const RENDER_BUDGET_MS = 60_000;
@@ -323,7 +324,9 @@ async function advanceOnce(storyId: string) {
     }
     return;
   }
-  if (!project.keepGenerating) await warnOwner(order, project.produceError || "The film stopped before it was finished.");
+  // Between the plan and the first render there is a moment with nothing running. A later pass warns if it stays that way.
+  const settled = Boolean(order.started_at) && Date.now() - Date.parse(order.started_at || "") > START_GRACE_MS;
+  if (!project.keepGenerating && (project.produceError || settled)) await warnOwner(order, project.produceError || "The film stopped before it was finished.");
 }
 
 // Everything unfinished: previews being prepared, films being made, emails to send.

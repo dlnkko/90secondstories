@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
@@ -105,4 +105,19 @@ test("the email given before paying is saved with the payment, and a repeated pa
   await recordPayment(STORY, "pay_1");
   assert.equal((await getOrder(STORY))?.email, BUYER);
   assert.deepEqual(["", "no", "a@b", "a b@c.com", undefined].map(readEmail), ["", "", "", "", ""]);
+});
+
+test("the moment between the plan and the first render raises no alert, and a film that really stopped does", async () => {
+  await finishedFilm(() => null, "");
+  const file = `data/projects/${STORY}.json`;
+  const project = JSON.parse(readFileSync(file, "utf8"));
+  project.filmPlanRequested = true;
+  project.scenes = [{ id: "s1", index: 1, title: "", summary: "Ana waves.", location: "Park", characterNames: ["Ana"], extraNames: [], dialogue: [], estimatedSeconds: 4, camera: "", shots: [] }];
+  project.characters = [{ id: "a", name: "Ana", slug: "ana", description: "Woman, 30.", voiceNotes: "", isExtra: false, lookConfirmed: false, clips: [], portraitPublicPath: "https://files.example.com/ana.jpg" }];
+  writeFileSync(file, JSON.stringify(project));
+  await advanceOrder(STORY, [0]);
+  assert.equal(sent.length, 0);
+  await updateOrder(STORY, { started_at: new Date(Date.now() - 5 * 60_000).toISOString() });
+  await advanceOrder(STORY, [0]);
+  assert.deepEqual(sent.map((mail) => mail.to), [OWNER]);
 });
