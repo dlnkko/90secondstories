@@ -304,8 +304,8 @@ export function characterLookPrompt(character: Character, style: VisualStyle, sc
   return `${imageStyleLead(style)} portrait of ${portraitSubject(character, script)}.${aged}${wearing}${missing} ${portraitCraft(style)} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
-// The photo alone decides who they are, how old they are, and what they wear. Only the style changes.
-export function characterLookFromPhotoPrompt(style: VisualStyle, lookNote = "") {
+// The photo alone decides who they are, how old they are, and what they wear. Only the style changes, unless the customer asked for another age.
+export function characterLookFromPhotoPrompt(style: VisualStyle, lookNote = "", character?: Character) {
   const craft =
     style === "claymation"
       ? "Rebuild the person or animal in the attached photo as a hand-sculpted stop-motion clay puppet. A handmade toy, not a small human: an oversized head, a simple rounded nose, round bead eyes, and a wide simple mouth, with a few strong features instead of fine detail. Every surface is matte clay with fingerprints and tool marks, hair is a few thick clumps of clay, and clothes are thick clay or felt. No real skin, no pores, no skin folds, and no photographic hair or fabric."
@@ -313,11 +313,24 @@ export function characterLookFromPhotoPrompt(style: VisualStyle, lookNote = "") 
         ? "Keep the person in the attached photo as a real person in a real photograph. Real skin, real hair, real clothes. Not illustrated, not 3D, and not clay."
         : "Redesign the person or animal in the attached photo as a character from a 3D animated family film. Clearly a cartoon: simplified shapes, a larger head, big expressive eyes, smooth stylized skin, and sculpted hair. No pores, no photographic skin, and no photographic hair. It must never pass for a photo.";
   const likeness =
-    "The family must recognize them: keep the face shape, the nose, the eye color, the smile, the skin tone, the hair color, and the hair texture of the photo. Keep the age they have in the photo.";
-  const clothes = " Wearing the clothes shown in the attached photo, in the same colors.";
+    "The family must recognize them: keep the face shape, the nose, the eye color, the smile, the skin tone, and the hair texture of the photo.";
+  const older = character?.photoAge === "older";
+  let who = " Keep the hair color and the age they have in the photo.";
+  let clothes = " Wearing the clothes shown in the attached photo, in the same colors.";
+  if (character?.photoAge) {
+    const then = { ...character, description: character.photoLook || character.description };
+    const age = character.photoYears || describedAge(then);
+    const at = age ? `${age} years old` : older ? "about 25 years older" : "about 25 years younger";
+    const signs = older
+      ? "Clearly older than in the photo: the wrinkles, the hair color, and the build of that age."
+      : "Clearly younger than in the photo: the smooth skin, the build, and the hair color they had back then, with no wrinkles or gray hair that age would not have.";
+    who = ` Draw this same person ${at}, not at the age in the photo. ${signs}`;
+    const { worn, missing } = describedOutfit(then);
+    if (worn) clothes = ` Wearing ${worn}. Do not copy the clothes in the photo.${missing.length ? ` Not wearing: ${missing.join(", ")}.` : ""}`;
+  }
   const note = lookNote.trim().slice(0, 180);
   const extra = note ? ` Where it does not fight the photo, also use: ${note}.` : "";
-  return `${imageStyleLead(style)} portrait. ${craft} ${likeness}${clothes}${extra} One character, seen from the waist up, facing the camera, plain gray background.`;
+  return `${imageStyleLead(style)} portrait. ${craft} ${likeness}${who}${clothes}${extra} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
 export function characterAnchorPrompt(name: string, style: VisualStyle) {

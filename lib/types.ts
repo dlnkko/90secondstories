@@ -108,6 +108,9 @@ export type Character = {
   sourceRefId?: string;
   // What Gemini saw in their photo: age, face, and clothes.
   photoLook?: string;
+  // The customer asked for another age than the photo's, and maybe which one.
+  photoAge?: "younger" | "older";
+  photoYears?: number;
   portraitFileName?: string;
   portraitPublicPath?: string;
   portraitRemoteUrl?: string;

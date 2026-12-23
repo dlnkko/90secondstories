@@ -27,8 +27,16 @@ test("the picture prompt never carries the person's name", () => {
 
 test("a photo keeps its own age and clothes, and only the style changes", () => {
   const prompt = characterLookFromPhotoPrompt("claymation");
-  assert.match(prompt, /Keep the age they have in the photo\..*Wearing the clothes shown in the attached photo/);
+  assert.match(prompt, /the age they have in the photo\..*Wearing the clothes shown in the attached photo/);
   assert.match(prompt, /clay/);
+});
+
+test("a photo is drawn younger or older only when the customer asks", () => {
+  const younger = characterLookFromPhotoPrompt("pixar", "", { ...tom, photoAge: "younger" });
+  assert.match(younger, /Draw this same person 24 years old.*Clearly younger.*Wearing a white shirt/);
+  assert.doesNotMatch(younger, /the age they have in the photo/);
+  assert.match(characterLookFromPhotoPrompt("pixar", "", { ...tom, photoAge: "older", photoYears: 80 }), /80 years old.*Clearly older/);
+  assert.match(characterLookFromPhotoPrompt("pixar", "", tom), /the age they have in the photo\./);
 });
 
 test("the script writer hears how the people with a photo look, and only them", () => {

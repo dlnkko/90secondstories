@@ -46,10 +46,13 @@ function readPeople(value: FormDataEntryValue | null): StoryPerson[] | undefined
   return list.slice(0, 10).map((item) => {
     const person = (item || {}) as Record<string, unknown>;
     const photo = Number(person.photo);
+    const years = Number(person.years);
     return {
       name: String(person.name || ""),
       about: String(person.about || ""),
       ...(Number.isInteger(photo) && photo >= 0 ? { photo } : {}),
+      ...(person.age === "younger" || person.age === "older" ? { age: person.age } : {}),
+      ...(Number.isInteger(years) && years > 0 && years < 100 ? { years } : {}),
     };
   });
 }

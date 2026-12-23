@@ -25,7 +25,8 @@ const OWNER = "stories";
 export type StoryStyle = "pixar" | "claymation";
 export type StoryPhoto = { name: string; buffer: Buffer; mime: string };
 // A main person from the funnel. photo is the index of their photo, if they sent one.
-export type StoryPerson = { name: string; about: string; photo?: number };
+// age and years say how old to draw them, compared with the photo.
+export type StoryPerson = { name: string; about: string; photo?: number; age?: "younger" | "older"; years?: number };
 
 const PHOTO_EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
 
@@ -37,7 +38,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   if (text.length < 40) throw new StoryInputError("Tell us a little more about what happened.");
   if (text.length > 12_000) throw new StoryInputError("That story is too long.");
   if (input.photos.length > MAX_PHOTOS) throw new StoryInputError(`Add up to ${MAX_PHOTOS} photos.`);
-  const people = (input.people?.length ? input.people : input.photos.map((photo, index) => ({ name: photo.name, about: "", photo: index })))
+  const people = ((input.people?.length ? input.people : input.photos.map((photo, index) => ({ name: photo.name, about: "", photo: index }))) as StoryPerson[])
     .map((person) => ({ ...person, name: person.name.replace(/\s+/g, " ").trim().slice(0, 60), about: person.photo === undefined ? person.about.replace(/\s+/g, " ").trim().slice(0, 300) : "" }))
     .filter((person) => person.name);
   if (!people.length) throw new StoryInputError("Add at least one person.");
@@ -83,7 +84,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
     isExtra: false,
     lookConfirmed: false,
     clips: [],
-    ...(person.photo !== undefined && slots[person.photo] ? { sourceRefId: slots[person.photo] } : {}),
+    ...(person.photo !== undefined && slots[person.photo] ? { sourceRefId: slots[person.photo], ...(person.age ? { photoAge: person.age, photoYears: person.years } : {}) } : {}),
   }));
   syncReferenceInclusion(project);
   await saveProject(project);

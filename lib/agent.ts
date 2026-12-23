@@ -1248,6 +1248,8 @@ async function executeTool(
           lookRevisionUsed: Boolean(prior?.lookRevisionUsed),
           sourceRefId: prior?.sourceRefId,
           ...(prior?.lookPrompt ? { lookPrompt: prior.lookPrompt } : {}),
+          ...(prior?.photoLook ? { photoLook: prior.photoLook } : {}),
+          ...(prior?.photoAge ? { photoAge: prior.photoAge, photoYears: prior.photoYears } : {}),
           portraitFileName: prior?.portraitFileName,
           portraitPublicPath: prior?.portraitPublicPath,
           portraitRemoteUrl: prior?.portraitRemoteUrl,

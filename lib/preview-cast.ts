@@ -22,6 +22,7 @@ Rules:
 - The age is the age in the story, not today. Take it from what they wrote about the person, or from the story. If nobody says, choose an age that fits the story.
 - Fill in only what they left open, using the story, the place, and the year: clothes, hair, and glasses of that time and place. Ordinary, believable choices. Nothing glamorous and nothing in costume.
 - With a photo, the photo decides everything and the story decides nothing. Describe only what you see in it: the age they look in the photo, build, face, hair, skin, and the clothes they wear in it. Ignore any other age or clothes the story gives them.
+- With a photo marked younger or older, keep the face, eyes, and skin tone of the photo, and describe the same person at the age asked for. Give that age as an exact number right after what they are, like "Woman, 24,". Without a number, take the age from the story, and if the story does not say, choose one clearly on that side of the photo. Hair color, hairline, and build are those of that age. Glasses they wear in the photo stay. The clothes are the ones they wear in the story, right for its place and year.
 - A pet is that animal, with its breed, color, and size. Clothes only if the customer gave it some.
 - Do not write a style, a background, a camera, or other people.`;
 
@@ -46,6 +47,12 @@ export function photoLooks(project: Project) {
   return lines.length ? `\n\nHow these people look, taken from their photos. This is their age and their clothes in the film:\n${lines.join("\n")}` : "";
 }
 
+function photoMark(character: Character) {
+  if (!character.sourceRefId) return " (no photo)";
+  if (!character.photoAge) return " (photo uploaded)";
+  return ` (photo uploaded, make them ${character.photoAge} than in the photo${character.photoYears ? `: ${character.photoYears} years old` : ""})`;
+}
+
 type Prepared = { people?: Array<{ name?: string; description?: string; look?: string }> };
 
 async function prepareCast(project: Project, signal: AbortSignal) {
@@ -57,7 +64,7 @@ async function prepareCast(project: Project, signal: AbortSignal) {
     "PEOPLE:",
     ...leads.map(
       (character) =>
-        `- ${character.name}${character.description ? `: ${character.description}` : ""}${character.sourceRefId ? " (photo uploaded)" : " (no photo)"}`,
+        `- ${character.name}${character.description ? `: ${character.description}` : ""}${photoMark(character)}`,
     ),
   ].join("\n");
   const prepared = await geminiJson<Prepared>(LOOK_RULES, input, signal, await castPhotos(project, leads));

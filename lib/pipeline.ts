@@ -1269,7 +1269,7 @@ async function createCharacterLook(
   const prompt = revisionNotes
     ? characterLookRevisionPrompt(character, project.style, revisionNotes)
     : fromPhoto
-      ? characterLookFromPhotoPrompt(project.style, photo?.lookNotes || "")
+      ? characterLookFromPhotoPrompt(project.style, photo?.lookNotes || "", character)
       : character.lookPrompt
         ? characterLookFromTextPrompt(character, project.style)
         : characterLookPrompt(character, project.style, project.scriptText || "");
