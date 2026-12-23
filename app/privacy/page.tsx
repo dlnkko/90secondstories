@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { ContactEmail, legalLink as link, LegalPage, Part } from "../legal";
+import { OWNER_NAME } from "@/lib/site";
 import { CookieSettings, Pixel } from "../pixel";
 
 export const metadata: Metadata = { title: "Privacy and cookies | 90 Second Stories" };
 
-const CONTACT = "diegolinaresd10@gmail.com";
-const link = "font-semibold underline underline-offset-4 wrap-anywhere";
-
-const email = <a href={`mailto:${CONTACT}?subject=${encodeURIComponent("Privacy request")}`} className={link}>{CONTACT}</a>;
+const email = <ContactEmail subject="Privacy request" />;
 
 // Every service that receives customer data. Add a new one here before using it.
 const SERVICES = [
@@ -26,15 +24,6 @@ const COOKIES = [
   { name: "purchase-…", does: "Stops one purchase being counted twice. Saved only if you say yes.", lasts: "Until you clear it" },
 ];
 
-function Part({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
-  return (
-    <section id={id} className="mt-10 scroll-mt-6 space-y-4 text-lg">
-      <h2 className="font-display text-2xl leading-tight md:text-3xl">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 function Rows({ items }: { items: { name: string; does: string; lasts?: string }[] }) {
   return (
     <dl className="divide-y divide-paper rounded-xl bg-white px-5">
@@ -52,11 +41,8 @@ function Rows({ items }: { items: { name: string; does: string; lasts?: string }
 export default function PrivacyPage() {
   return (
     <>
-      <main className="mx-auto max-w-2xl px-5 pt-6 pb-40 md:pt-12">
-        <Link href="/" className="inline-flex min-h-11 items-center font-display text-xl">90 Second Stories</Link>
-        <h1 className="mt-6 font-display text-[2.4rem] leading-tight text-balance md:text-5xl">Privacy and cookies</h1>
-        <p className="mt-3 text-muted">Last updated: 23 December 2026</p>
-        <p className="mt-6 text-lg">You trust us with family stories and photos. This page says what we collect, who receives it, and how to have it deleted. 90 Second Stories is responsible for this information. Write to us at {email}.</p>
+      <LegalPage title="Privacy and cookies" updated="23 December 2026">
+        <p className="mt-4 text-lg">You trust us with family stories and photos. This page says what we collect, who receives it, and how to have it deleted. {OWNER_NAME} is responsible for this information.</p>
 
         <Part title="What we collect">
           <ul className="list-disc space-y-2 pl-6">
@@ -116,7 +102,7 @@ export default function PrivacyPage() {
         <Part title="Changes">
           <p>If we change how we use your information, we&apos;ll update this page and its date.</p>
         </Part>
-      </main>
+      </LegalPage>
       <Pixel measure={false} />
     </>
   );

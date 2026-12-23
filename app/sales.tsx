@@ -211,6 +211,7 @@ export function Sales({ onStart }: { onStart: () => void }) {
             {start("mt-8 w-full sm:w-auto")}
             <p className="mt-6 flex flex-wrap gap-x-6">
               <Link href="/privacy" className="flex min-h-11 items-center font-semibold underline underline-offset-4">Privacy and cookies</Link>
+              <Link href="/terms" className="flex min-h-11 items-center font-semibold underline underline-offset-4">Terms</Link>
               <button type="button" onClick={askAboutCookies} className="min-h-11 font-semibold underline underline-offset-4">Cookie settings</button>
             </p>
           </div>

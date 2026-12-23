@@ -509,7 +509,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
               </Link>
             )}
             {/* Room for the cookie question, which covers the bottom of the screen. */}
-            <p className="mt-6 pb-32">Seeing your characters is free. Films start at $39, and you get your money back if you don&apos;t like yours. <a href="/privacy" target="_blank" className="font-semibold underline underline-offset-4">Privacy and cookies</a></p>
+            <p className="mt-6 pb-32">Seeing your characters is free. Films start at $39, and you get your money back if you don&apos;t like yours. <a href="/privacy" target="_blank" className="font-semibold underline underline-offset-4">Privacy and cookies</a> · <a href="/terms" target="_blank" className="font-semibold underline underline-offset-4">Terms</a></p>
           </>
         )}
       </form>

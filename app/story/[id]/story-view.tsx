@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { trackPayment, trackPurchase } from "@/app/pixel";
 import { nameList, Spinner } from "@/app/spinner";
+import { CONTACT } from "@/lib/site";
 import type { publicStory } from "@/lib/stories";
 
 type Story = ReturnType<typeof publicStory>;
 
-const CONTACT = "diegolinaresd10@gmail.com";
 // Whop tells us about a payment a few seconds after it sends the buyer back.
 const CONFIRM_MS = 120_000;
 const button = "rounded-lg bg-marigold px-6 py-4 text-lg font-semibold text-ink hover:bg-marigold-dark disabled:opacity-60";
@@ -178,6 +178,7 @@ function Preview({ story }: { story: Story }) {
           {busy ? "Opening checkout…" : "Bring my story to life!"}
         </button>
         {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
+        <p className="mt-4">By paying, you accept our <a href="/terms" target="_blank" className="font-semibold underline underline-offset-4">terms</a> and ask us to start making your film right away.</p>
       </form>
       <dialog ref={confirm} aria-labelledby="confirm-title" className="m-auto w-[min(28rem,calc(100%-2.5rem))] rounded-2xl bg-white p-6 text-ink backdrop:bg-ink/60">
         <h2 id="confirm-title" className="font-display text-2xl leading-tight">Is this email right?</h2>
