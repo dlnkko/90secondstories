@@ -21,6 +21,21 @@ async function send(to: string, subject: string, text: string, html: string, key
   throw new Error(`Resend returned ${response.status}${name ? ` (${name})` : ""}.`);
 }
 
+export async function sendStoryStarted(to: string, storyId: string) {
+  const page = `${CANONICAL_ORIGIN}/story/${storyId}`;
+  return send(
+    to,
+    "Your film is on its way",
+    `Your film is on its way.\n\nWe're turning your story into a 90-second film right now. It usually takes less than 30 minutes, and we'll email you the moment it's ready.\n\nYou can also watch for it here:\n${page}\n\nThis link is private. Share it only with the people you want to see your film.`,
+    `<div style="font-family:Georgia,serif;max-width:480px;margin:0 auto;padding:32px 16px;color:#241c15">
+<h1 style="font-size:26px;font-weight:normal">Your film is on its way.</h1>
+<p style="font-size:16px;line-height:1.6">We&#39;re turning your story into a 90-second film right now. It usually takes less than 30 minutes, and we&#39;ll email you the moment it&#39;s ready.</p>
+<p style="margin:28px 0"><a href="${page}" style="background:#241c15;color:#fff;padding:14px 24px;text-decoration:none;border-radius:6px">See my characters</a></p>
+<p style="font-size:13px;color:#75695d">This link is private. Share it only with the people you want to see your film.</p></div>`,
+    `story-started/${storyId}/${to}`,
+  );
+}
+
 export async function sendStoryReady(to: string, storyId: string) {
   const page = `${CANONICAL_ORIGIN}/story/${storyId}`;
   const film = `${CANONICAL_ORIGIN}/api/stories/${storyId}/download`;

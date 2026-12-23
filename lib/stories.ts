@@ -1,6 +1,6 @@
 import { runAgent } from "./agent";
 import { storeGeneratedFile } from "./assets";
-import { alertOwner, sendStoryReady } from "./email";
+import { alertOwner, sendStoryReady, sendStoryStarted } from "./email";
 import { nowIso } from "./ids";
 import { IMAGE_TOO_SMALL, imagePixelCount, MIN_IMAGE_PIXELS } from "./images";
 import { claimStart, getOrder, openOrders, updateOrder, type Order } from "./orders";
@@ -221,6 +221,23 @@ async function warnOwner(order: Order, reason: string) {
 
 // A short network or database failure is retried before anyone is warned. Only an error that stays is a real problem.
 const RETRY_DELAYS_MS = [5_000, 20_000];
+
+// Tells the buyer the film is being made, as soon as we know their email. It is a courtesy, so a failure never holds the film.
+export async function announceStart(storyId: string, retryDelays: number[] = RETRY_DELAYS_MS) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const [order, project] = await Promise.all([getOrder(storyId), getProject(storyId)]);
+      // A finished film gets its own email.
+      if (!order?.email || order.emailed_at || !project || projectDeliveredSrc(project)) return;
+      await sendStoryStarted(order.email, storyId);
+      return;
+    } catch (error) {
+      console.error("start email failed", storyId, attempt + 1, error instanceof Error ? error.message : error);
+      if (attempt >= retryDelays.length) return;
+      await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+    }
+  }
+}
 
 // Moves one paid order forward: start the film, advance it, then email its link. Safe to call again at any time.
 export async function advanceOrder(storyId: string, retryDelays: number[] = RETRY_DELAYS_MS) {

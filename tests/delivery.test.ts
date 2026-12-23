@@ -5,7 +5,7 @@ import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { getOrder, recordPayment, updateOrder } from "../lib/orders";
 import { normalizeProject } from "../lib/store";
-import { advanceOrder } from "../lib/stories";
+import { advanceOrder, announceStart } from "../lib/stories";
 import type { Project } from "../lib/types";
 
 const STORY = "story_0b0f7a52-6f0e-4a53-9a0b-2f3f7c1f5a11";
@@ -16,13 +16,13 @@ let sent: Mail[];
 let refused: number;
 
 // A finished, paid film in an empty folder, with Resend replaced by reply().
-async function finishedFilm(reply: (mail: Mail, call: number) => Response | null) {
+async function finishedFilm(reply: (mail: Mail, call: number) => Response | null, film = "https://files.example.com/film.mp4") {
   process.chdir(mkdtempSync(path.join(tmpdir(), "delivery-")));
   mkdirSync("data/projects", { recursive: true });
   const project = normalizeProject({
     id: STORY, title: "Film", style: "pixar", aspectRatio: "9:16", scriptName: "", scriptText: "", storyMode: "manual", keepGenerating: false,
     characters: [], scenes: [], batches: [], references: [], messages: [], pendingQuestions: [], createdAt: "", updatedAt: "",
-    joinedVideoPublicPath: "https://files.example.com/film.mp4",
+    joinedVideoPublicPath: film,
   } as unknown as Project);
   writeFileSync(`data/projects/${STORY}.json`, JSON.stringify(project));
   await recordPayment(STORY, "pay_1");
@@ -82,4 +82,17 @@ test("an email that keeps failing warns the owner, and a later run still deliver
   await advanceOrder(STORY, [0]);
   assert.deepEqual(sent.map((mail) => mail.to), [OWNER, BUYER]);
   assert.ok((await getOrder(STORY))?.emailed_at);
+});
+
+test("the buyer hears that the film is on its way, and a failure is retried without an alert", async () => {
+  await finishedFilm((_mail, call) => (call === 1 ? new Response("", { status: 503 }) : null), "");
+  await announceStart(STORY, [0]);
+  assert.deepEqual(sent.map((mail) => [mail.to, mail.subject]), [[BUYER, "Your film is on its way"]]);
+  assert.equal((await getOrder(STORY))?.emailed_at, null);
+});
+
+test("a film that is already finished gets only the ready email", async () => {
+  await finishedFilm(() => null);
+  await Promise.all([announceStart(STORY, [0]), advanceOrder(STORY, [0])]);
+  assert.deepEqual(sent.map((mail) => mail.subject), ["Your film is ready"]);
 });
