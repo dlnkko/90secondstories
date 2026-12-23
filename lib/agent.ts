@@ -1247,6 +1247,7 @@ async function executeTool(
           lookConfirmed: false,
           lookRevisionUsed: Boolean(prior?.lookRevisionUsed),
           sourceRefId: prior?.sourceRefId,
+          ...(prior?.lookPrompt ? { lookPrompt: prior.lookPrompt } : {}),
           portraitFileName: prior?.portraitFileName,
           portraitPublicPath: prior?.portraitPublicPath,
           portraitRemoteUrl: prior?.portraitRemoteUrl,

@@ -1,8 +1,9 @@
-import { geminiJson } from "./gemini";
+import { mimeFromName, readPublicFile } from "./assets";
+import { geminiJson, type LabelledImage } from "./gemini";
 import { generateCharacterLook } from "./pipeline";
 import { PREVIEW_PEOPLE } from "./price";
 import { saveProject } from "./store";
-import type { Project } from "./types";
+import type { Character, Project } from "./types";
 
 // The free preview only draws the first three people the customer named. The payment draws the rest. At about $0.03 a picture it costs about $0.10 at most and Gemini's few cents.
 export function previewPeople(project: Project) {
@@ -20,9 +21,30 @@ Rules:
 - Every detail the customer wrote about a person is kept, with the same meaning. Never change, soften, or drop one. 43 stays 43. A mustache stays a mustache. A red dress stays red.
 - The age is the age in the story, not today. Take it from what they wrote about the person, or from the story. If nobody says, choose an age that fits the story.
 - Fill in only what they left open, using the story, the place, and the year: clothes, hair, and glasses of that time and place. Ordinary, believable choices. Nothing glamorous and nothing in costume.
-- With a photo, do not describe the face, the hair color, the skin, or the body: the photo decides those. Still give the age in the story and the clothes for the story.
+- With a photo, the photo decides everything and the story decides nothing. Describe only what you see in it: the age they look in the photo, build, face, hair, skin, and the clothes they wear in it. Ignore any other age or clothes the story gives them.
 - A pet is that animal, with its breed, color, and size. Clothes only if the customer gave it some.
 - Do not write a style, a background, a camera, or other people.`;
+
+// The uploaded photos, so the words about each person match their picture.
+async function castPhotos(project: Project, leads: Character[]): Promise<LabelledImage[]> {
+  const photos = await Promise.all(
+    leads.map(async (character) => {
+      const photo = project.references.find((item) => item.id === character.sourceRefId);
+      if (!photo?.originalPublicPath) return [];
+      const data = await readPublicFile(photo.originalPublicPath);
+      return [{ label: `Photo of ${character.name}:`, mime: mimeFromName(photo.originalFileName || photo.originalPublicPath), data: data.toString("base64") }];
+    }),
+  );
+  return photos.flat();
+}
+
+// What the script writer needs to know about the people drawn from a photo.
+export function photoLooks(project: Project) {
+  const lines = project.characters
+    .filter((character) => character.photoLook)
+    .map((character) => `- ${character.name}: ${character.photoLook}`);
+  return lines.length ? `\n\nHow these people look, taken from their photos. This is their age and their clothes in the film:\n${lines.join("\n")}` : "";
+}
 
 type Prepared = { people?: Array<{ name?: string; description?: string; look?: string }> };
 
@@ -38,10 +60,11 @@ async function prepareCast(project: Project, signal: AbortSignal) {
         `- ${character.name}${character.description ? `: ${character.description}` : ""}${character.sourceRefId ? " (photo uploaded)" : " (no photo)"}`,
     ),
   ].join("\n");
-  const prepared = await geminiJson<Prepared>(LOOK_RULES, input, signal);
+  const prepared = await geminiJson<Prepared>(LOOK_RULES, input, signal, await castPhotos(project, leads));
   leads.forEach((character, index) => {
     const item = prepared.people?.find((entry) => entry.name?.trim().toLowerCase() === character.name.toLowerCase()) || prepared.people?.[index];
     if (item?.description?.trim()) character.description = item.description.trim();
+    if (character.sourceRefId && item?.description?.trim()) character.photoLook = item.description.trim();
     if (!character.sourceRefId && item?.look?.trim()) character.lookPrompt = item.look.trim();
   });
   project.castPrepared = true;

@@ -9,7 +9,7 @@ import { driveProduce } from "./produce";
 import { emptySlot, syncReferenceInclusion } from "./refs";
 import { structureScript } from "./script-structure";
 import { createId, slugify } from "./ids";
-import { drawPreviewCast, previewPeople } from "./preview-cast";
+import { drawPreviewCast, photoLooks, previewPeople } from "./preview-cast";
 import { filmPrice, MAX_PEOPLE } from "./price";
 import { createProject, getProject, resetStoryboard, saveProject } from "./store";
 import { ensureStoryBrief } from "./story-brief";
@@ -38,7 +38,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   if (text.length > 12_000) throw new StoryInputError("That story is too long.");
   if (input.photos.length > MAX_PHOTOS) throw new StoryInputError(`Add up to ${MAX_PHOTOS} photos.`);
   const people = (input.people?.length ? input.people : input.photos.map((photo, index) => ({ name: photo.name, about: "", photo: index })))
-    .map((person) => ({ ...person, name: person.name.replace(/\s+/g, " ").trim().slice(0, 60), about: person.about.replace(/\s+/g, " ").trim().slice(0, 300) }))
+    .map((person) => ({ ...person, name: person.name.replace(/\s+/g, " ").trim().slice(0, 60), about: person.photo === undefined ? person.about.replace(/\s+/g, " ").trim().slice(0, 300) : "" }))
     .filter((person) => person.name);
   if (!people.length) throw new StoryInputError("Add at least one person.");
   if (people.length > MAX_PEOPLE) throw new StoryInputError(`Add up to ${MAX_PEOPLE} main people.`);
@@ -102,7 +102,7 @@ async function runStage(project: Project, signal: AbortSignal) {
   if (project.planStage === "looks") {
     await drawPreviewCast(project, signal);
   } else if (project.planStage === "script") {
-    project.scriptText = await structureScript(project.scriptSource || project.scriptText, STORY_SECONDS, project.mainPeople);
+    project.scriptText = await structureScript(`${project.scriptSource || project.scriptText}${photoLooks(project)}`, STORY_SECONDS, project.mainPeople);
     project.targetDurationSeconds = STORY_SECONDS;
   } else if (project.planStage === "reading") {
     await ensureStoryBrief(project, signal);

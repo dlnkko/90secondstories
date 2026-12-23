@@ -106,6 +106,8 @@ export type Character = {
   // Realistic song videos: no photo was uploaded, so this person is written in words.
   wordsOnly?: boolean;
   sourceRefId?: string;
+  // What Gemini saw in their photo: age, face, and clothes.
+  photoLook?: string;
   portraitFileName?: string;
   portraitPublicPath?: string;
   portraitRemoteUrl?: string;

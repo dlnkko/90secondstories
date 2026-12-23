@@ -94,6 +94,10 @@ export function Funnel() {
     if (name === "story" && story.trim().length < MIN_STORY) return "Tell us a little more. Two or three sentences is enough to start.";
     if (name === "people" && !people.some((person) => person.name.trim())) return "Add at least one name.";
     if (name === "people" && people.some((person) => !person.name.trim() && (person.about.trim() || person.photo))) return "Add a name for everyone you described.";
+    if (name === "people") {
+      const bare = people.find((person) => person.name.trim() && !person.photo && !person.about.trim());
+      if (bare) return `Add a photo of ${bare.name.trim()}, or describe them in a few words.`;
+    }
     if (name === "feeling" && !feeling) return "Pick the one that fits best.";
     if (name === "feeling" && !finalFeeling) return "Tell us how it should feel.";
     if (name === "style" && !style) return "Pick a look for your film.";
@@ -112,7 +116,7 @@ export function Funnel() {
   // Everything the customer told us, as one text the story writer reads.
   function storyText() {
     const lines = [story.trim(), "", "Main people (use these exact names):"];
-    for (const person of cast) lines.push(`- ${person.name.trim()}${person.about.trim() ? `: ${person.about.trim()}` : ""}`);
+    for (const person of cast) lines.push(`- ${person.name.trim()}${aboutOf(person) ? `: ${aboutOf(person)}` : ""}`);
     if (moment.trim()) lines.push(`The moment that matters most, the emotional peak of the film: ${moment.trim()}`);
     if (place.trim()) lines.push(`Where: ${place.trim()}`);
     if (when.trim()) lines.push(`When: ${when.trim()}`);
@@ -135,7 +139,7 @@ export function Funnel() {
       await Promise.all([...files].map(async ([id, file]) => files.set(id, await shrinkPhoto(file, SMALL_PHOTO_SIDE).catch(() => file))));
     }
     const list = cast.map((person) => {
-      const entry: { name: string; about: string; photo?: number } = { name: person.name.trim(), about: person.about.trim() };
+      const entry: { name: string; about: string; photo?: number } = { name: person.name.trim(), about: aboutOf(person) };
       const file = files.get(person.id);
       if (file) {
         form.append("photo", file, `${person.id}.jpg`);
@@ -252,7 +256,7 @@ export function Funnel() {
           <>
             {title("Who are the main characters?")}
             <p className="mt-3 text-lg">Add up to {INCLUDED_PEOPLE} people or pets. We&apos;ll draw the first 3 for free, so you can see them before you pay.</p>
-            <p className="mt-2 text-lg">A photo of one clear face works best. No photo? Describe them and we&apos;ll draw them from your words.</p>
+            <p className="mt-2 text-lg">For each one, add a photo or describe them. We draw a photo just as it is, so pick one from around the time of your story, with one clear face.</p>
             <ul className="mt-6 space-y-4">
               {people.map((person, index) => (
                 <PersonCard
@@ -371,7 +375,7 @@ export function Funnel() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={person.photo} alt="" className="size-12 rounded-xl object-cover" />
                       )}
-                      <span><strong>{person.name.trim()}</strong>{person.about.trim() && `, ${person.about.trim()}`}</span>
+                      <span><strong>{person.name.trim()}</strong>{aboutOf(person) && `, ${aboutOf(person)}`}</span>
                     </li>
                   ))}
                 </ul>
@@ -421,6 +425,11 @@ async function charactersDrawn(id: string) {
     await Promise.race([Promise.all(pictures), new Promise((resolve) => setTimeout(resolve, 8000))]);
     return;
   }
+}
+
+// A person is drawn from their photo or from words, never both.
+function aboutOf(person: Person) {
+  return person.photo ? "" : person.about.trim();
 }
 
 function Answer({ label, onEdit, children }: { label: string; onEdit: () => void; children: React.ReactNode }) {
@@ -475,8 +484,26 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
         <div className="min-w-0">
           <label htmlFor={`name-${person.id}`} className="block font-semibold">Name</label>
           <input id={`name-${person.id}`} value={person.name} maxLength={60} autoComplete="off" onChange={(event) => onChange({ name: event.target.value })} placeholder="Tom" className={`${field} mt-1`} />
-          <label htmlFor={`about-${person.id}`} className="mt-3 block font-semibold">Who they were, and how they looked</label>
-          <textarea rows={2} id={`about-${person.id}`} value={person.about} maxLength={200} autoComplete="off" onChange={(event) => onChange({ about: event.target.value })} placeholder="My grandfather, 24, thick mustache" className={`${field} mt-1 block resize-none`} />
+          {person.photo ? (
+            <>
+              <p className="mt-3">We&apos;ll draw them just like this photo: same face, same age, same clothes.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(person.photo);
+                  onChange({ photo: "", file: undefined });
+                }}
+                className="min-h-11 text-left font-semibold underline underline-offset-4"
+              >
+                Remove the photo and describe them
+              </button>
+            </>
+          ) : (
+            <>
+              <label htmlFor={`about-${person.id}`} className="mt-3 block font-semibold">No photo? Who they were, and how they looked</label>
+              <textarea rows={2} id={`about-${person.id}`} value={person.about} maxLength={200} autoComplete="off" onChange={(event) => onChange({ about: event.target.value })} placeholder="My grandfather, 24, thick mustache" className={`${field} mt-1 block resize-none`} />
+            </>
+          )}
         </div>
       </div>
       {onRemove && (

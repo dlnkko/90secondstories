@@ -304,28 +304,20 @@ export function characterLookPrompt(character: Character, style: VisualStyle, sc
   return `${imageStyleLead(style)} portrait of ${portraitSubject(character, script)}.${aged}${wearing}${missing} ${portraitCraft(style)} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
-export function characterLookFromPhotoPrompt(character: Character, style: VisualStyle, lookNote = "") {
+// The photo alone decides who they are, how old they are, and what they wear. Only the style changes.
+export function characterLookFromPhotoPrompt(style: VisualStyle, lookNote = "") {
   const craft =
     style === "claymation"
-      ? "Rebuild the person in the attached photo as a hand-sculpted stop-motion clay puppet. A handmade toy, not a small human: an oversized head, a simple rounded nose, round bead eyes, and a wide simple mouth, with a few strong features instead of fine detail. Every surface is matte clay with fingerprints and tool marks, hair is a few thick clumps of clay, and clothes are thick clay or felt. No real skin, no pores, no skin folds, and no photographic hair or fabric."
+      ? "Rebuild the person or animal in the attached photo as a hand-sculpted stop-motion clay puppet. A handmade toy, not a small human: an oversized head, a simple rounded nose, round bead eyes, and a wide simple mouth, with a few strong features instead of fine detail. Every surface is matte clay with fingerprints and tool marks, hair is a few thick clumps of clay, and clothes are thick clay or felt. No real skin, no pores, no skin folds, and no photographic hair or fabric."
       : style === "realistic"
         ? "Keep the person in the attached photo as a real person in a real photograph. Real skin, real hair, real clothes. Not illustrated, not 3D, and not clay."
-        : "Redesign the person in the attached photo as a character from a 3D animated family film. Clearly a cartoon: simplified shapes, a larger head, big expressive eyes, smooth stylized skin, and sculpted hair. No pores, no photographic skin, and no photographic hair. It must never pass for a photo.";
+        : "Redesign the person or animal in the attached photo as a character from a 3D animated family film. Clearly a cartoon: simplified shapes, a larger head, big expressive eyes, smooth stylized skin, and sculpted hair. No pores, no photographic skin, and no photographic hair. It must never pass for a photo.";
   const likeness =
-    "The family must recognize them: keep the face shape, the nose, the eye color, the smile, the skin tone, and the hair texture of the photo.";
-  const age = describedAge(character);
-  const when =
-    style === "realistic" || !age
-      ? ""
-      : ` In this story they are ${age} years old. Draw them at ${age}, even when the photo was taken at another age: the skin, the hair color, and the build of a ${age}-year-old. ${age < 40 ? "No wrinkles, no smile lines, no gray hair: a fresh, young face with the hair color they had back then." : "Gray hair and wrinkles from the photo stay only if that age has them."}`;
-  const { worn, missing } = describedOutfit(character);
-  const clothes = worn
-    ? ` Wearing ${worn}. Do not copy the clothes in the photo.`
-    : " Wearing the clothes shown in the attached photo.";
-  const bare = missing.length ? ` Not wearing: ${missing.join(", ")}.` : "";
+    "The family must recognize them: keep the face shape, the nose, the eye color, the smile, the skin tone, the hair color, and the hair texture of the photo. Keep the age they have in the photo.";
+  const clothes = " Wearing the clothes shown in the attached photo, in the same colors.";
   const note = lookNote.trim().slice(0, 180);
   const extra = note ? ` Where it does not fight the photo, also use: ${note}.` : "";
-  return `${imageStyleLead(style)} portrait. ${craft} ${likeness}${when}${clothes}${bare}${extra} One character, seen from the waist up, facing the camera, plain gray background.`;
+  return `${imageStyleLead(style)} portrait. ${craft} ${likeness}${clothes}${extra} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
 export function characterAnchorPrompt(name: string, style: VisualStyle) {
