@@ -3,7 +3,7 @@ import { alertOwner } from "@/lib/email";
 import { recordPayment } from "@/lib/orders";
 import { getProject } from "@/lib/store";
 import { isStoryId } from "@/lib/story-id";
-import { advanceOrder } from "@/lib/stories";
+import { advanceOrder, announceStart } from "@/lib/stories";
 import { planPaysFor, readWhopEvent, storyPayment } from "@/lib/whop";
 
 export const runtime = "nodejs";
@@ -21,8 +21,8 @@ export async function POST(request: Request) {
   const story = paid && isStoryId(paid.storyId) ? await getProject(paid.storyId) : null;
   if (paid && story && planPaysFor(paid.plan, story)) {
     // A database error answers 500 here, so Whop delivers the payment again.
-    await recordPayment(paid.storyId, paid.paymentId);
-    after(() => advanceOrder(paid.storyId));
+    await recordPayment(paid.storyId, paid.paymentId, story.buyerEmail || null);
+    after(() => Promise.all([announceStart(paid.storyId), advanceOrder(paid.storyId)]));
   } else if (paid) {
     // Someone paid for a story and it can't start on its own, so a person has to look.
     console.error("payment not matched", paid.storyId, paid.plan);

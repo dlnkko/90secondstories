@@ -58,15 +58,39 @@ function Cast({ story }: { story: Story }) {
   );
 }
 
+function EmailField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <>
+      <label htmlFor="email" className="block text-lg font-semibold">{label}</label>
+      <input
+        id="email"
+        type="email"
+        required
+        autoComplete="email"
+        placeholder="you@example.com"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-2 w-full rounded-lg border border-line bg-white px-4 py-4 text-lg placeholder:text-muted"
+      />
+    </>
+  );
+}
+
 function Preview({ story }: { story: Story }) {
+  const [email, setEmail] = useState("");
   const later = story.characters.filter((character) => !character.image).map((character) => character.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function pay() {
+  async function pay(event: React.FormEvent) {
+    event.preventDefault();
     setBusy(true);
     setError("");
-    const response = await fetch(`/api/stories/${story.id}/checkout`, { method: "POST" }).catch(() => null);
+    const response = await fetch(`/api/stories/${story.id}/checkout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    }).catch(() => null);
     const body = await response?.json().catch(() => null);
     if (body?.url) {
       window.location.assign(body.url);
@@ -82,10 +106,13 @@ function Preview({ story }: { story: Story }) {
       <p className="mt-4 text-lg">{later.length ? "Here are the first characters of your 90-second film." : "These are the main characters of your 90-second film. Everyone else in your story will be in it too."}</p>
       <Cast story={story} />
       {later.length > 0 && <p className="mb-8 text-lg">We&apos;ll draw {nameList(later)} once you order. They&apos;ll be in your film too.</p>}
-      <button type="button" onClick={pay} disabled={busy} className={`${button} w-full`}>
-        {busy ? "Opening checkout…" : "Bring my story to life!"}
-      </button>
-      {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
+      <form onSubmit={pay}>
+        <EmailField label="Where should we send your film?" value={email} onChange={setEmail} />
+        <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>
+          {busy ? "Opening checkout…" : "Bring my story to life!"}
+        </button>
+        {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
+      </form>
     </>
   );
 }
@@ -158,16 +185,7 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
         <p role="status" className="mt-8 text-lg">We&apos;ll email it to you the moment it&apos;s ready. You can close this page.</p>
       ) : (
         <form onSubmit={save} className="mt-8">
-          <label htmlFor="email" className="block text-lg">Where should we send it?</label>
-          <input
-            id="email"
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-line bg-white px-4 py-4 text-lg"
-          />
+          <EmailField label="Where should we send it?" value={email} onChange={setEmail} />
           <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>{busy ? "Saving…" : "Send me my film"}</button>
           {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
         </form>

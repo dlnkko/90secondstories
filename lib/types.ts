@@ -391,6 +391,8 @@ export type Project = {
   castPrepared?: boolean;
   // The people the customer entered. The price and the script both follow it.
   mainPeople?: string[];
+  // Where the film goes. Asked before the payment, and copied to the order when it is paid.
+  buyerEmail?: string;
   // Whop plans opened for this story's price, besides the standard one.
   checkoutPlanIds?: string[];
   // The script was started after payment. If it fails, the owner is told instead of starting it again.

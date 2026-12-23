@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { CANONICAL_ORIGIN } from "./site";
 
+// The address in lower case, or nothing when it can't be one.
+export function readEmail(value: unknown) {
+  const email = String(value || "").trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) ? email : "";
+}
+
 // False when another run is sending this same email right now. That run records it, so this one has nothing to do.
 async function send(to: string, subject: string, text: string, html: string, key: string) {
   const apiKey = process.env.RESEND_API_KEY;

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
+import { readEmail } from "../lib/email";
 import { getOrder, recordPayment, updateOrder } from "../lib/orders";
 import { normalizeProject } from "../lib/store";
 import { advanceOrder, announceStart } from "../lib/stories";
@@ -95,4 +96,13 @@ test("a film that is already finished gets only the ready email", async () => {
   await finishedFilm(() => null);
   await Promise.all([announceStart(STORY, [0]), advanceOrder(STORY, [0])]);
   assert.deepEqual(sent.map((mail) => mail.subject), ["Your film is ready"]);
+});
+
+test("the email given before paying is saved with the payment, and a repeated payment event keeps it", async () => {
+  process.chdir(mkdtempSync(path.join(tmpdir(), "delivery-")));
+  mkdirSync("data/projects", { recursive: true });
+  await recordPayment(STORY, "pay_1", readEmail(" Buyer@Example.com "));
+  await recordPayment(STORY, "pay_1");
+  assert.equal((await getOrder(STORY))?.email, BUYER);
+  assert.deepEqual(["", "no", "a@b", "a b@c.com", undefined].map(readEmail), ["", "", "", "", ""]);
 });

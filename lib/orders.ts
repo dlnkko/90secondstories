@@ -40,16 +40,16 @@ export async function getOrder(storyId: string): Promise<Order | null> {
 }
 
 // Whop can deliver the same event more than once, so the first payment wins.
-export async function recordPayment(storyId: string, paymentId: string) {
+export async function recordPayment(storyId: string, paymentId: string, email: string | null = null) {
   if (!databaseReady()) {
     if (!readLocal()[storyId]) {
-      writeLocal({ story_id: storyId, payment_id: paymentId, paid_at: nowIso(), started_at: null, email: null, emailed_at: null, alerted_at: null });
+      writeLocal({ story_id: storyId, payment_id: paymentId, paid_at: nowIso(), started_at: null, email, emailed_at: null, alerted_at: null });
     }
     return;
   }
   const { error } = await (await createClient())
     .from("orders")
-    .upsert({ story_id: storyId, payment_id: paymentId }, { onConflict: "story_id", ignoreDuplicates: true });
+    .upsert({ story_id: storyId, payment_id: paymentId, email }, { onConflict: "story_id", ignoreDuplicates: true });
   if (error) throw new Error(error.message);
 }
 
