@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { EXTRA_PERSON_USD, INCLUDED_PEOPLE, MAX_PEOPLE, PREVIEW_PEOPLE } from "@/lib/price";
-import { SampleFilm, Sales } from "./sales";
+import { HeroCast, Sales } from "./sales";
 import { nameList, Spinner } from "./spinner";
 
 // The answers stay in this browser until the last step, which sends them to write the story and draw the characters.
@@ -203,7 +203,8 @@ export function Funnel() {
     return (
       <main>
         <section className="bg-pine text-white [--focus:#fff] lg:grid lg:min-h-dvh lg:grid-cols-[1.25fr_1fr]">
-          <div className="lg:order-last"><SampleFilm /></div>
+          <p className="px-5 py-4 font-display text-xl md:px-12 lg:hidden">90 Second Stories</p>
+          <div className="lg:order-last"><HeroCast /></div>
           <form ref={heroForm} onSubmit={submit} noValidate className="px-5 pt-6 pb-12 md:px-12 lg:flex lg:flex-col lg:justify-center lg:py-8 xl:pl-[max(3rem,calc(50vw-40rem))]">
             <div className="hidden items-center justify-between gap-6 lg:mb-auto lg:flex">
               <p className="font-display text-xl">90 Second Stories</p>
@@ -238,7 +239,7 @@ export function Funnel() {
               </div>
             </div>
             <ul className="mt-5 grid gap-x-6 gap-y-2 text-lg sm:grid-cols-2 lg:mb-auto">
-              {["See your characters free", "$39, one payment", "Ready in under 30 minutes", "Money back if you don't like it"].map((item) => (
+              {["See your characters free", "From $39, one payment", "Ready in under 30 minutes", "Money back if you don't like it"].map((item) => (
                 <li key={item} className="flex items-center gap-3">
                   <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0 fill-none stroke-marigold stroke-[3.5]"><path d="M4 13l5 5L20 6" /></svg>
                   {item}
@@ -251,7 +252,7 @@ export function Funnel() {
         {pastForm && (
           <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-white">
             <div className="mx-auto flex max-w-[80rem] items-center justify-between gap-4 px-5 py-3 md:px-12">
-              <p className="leading-snug"><strong>$39, once.</strong> Money back if you don&apos;t like it.</p>
+              <p className="leading-snug"><strong>From $39.</strong> Money back if you don&apos;t like it.</p>
               <button type="button" onClick={toStory} className="min-h-12 shrink-0 rounded-xl bg-marigold px-5 font-bold text-ink hover:bg-marigold-dark">Start my film</button>
             </div>
           </div>

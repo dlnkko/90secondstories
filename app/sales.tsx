@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
 const SCENES = [
   { text: "Maya was hauling home too many groceries.", image: "/samples/scene-1.webp", alt: "A clay woman sets down heavy grocery bags on the sidewalk while someone watches from his door" },
   { text: "The neighbor she'd never spoken to ran out to help.", image: "/samples/scene-2.webp", alt: "The neighbor takes half of the bags and they look at each other on the front steps" },
@@ -28,7 +26,7 @@ const QUESTIONS = [
   { q: "What if I don't have photos?", a: "Describe the person instead: their age, hair, what they always wore. Plenty of the best stories happened when nobody had a camera out." },
   { q: "Is this a template with our names dropped in?", a: "No. The script, the characters and every scene are made for your story. Nobody else gets the same film." },
   { q: "Is my story big enough for a film?", a: "If your family still tells it, yes. A wrong turn, a bad first date or the day the dog came home all fit nicely in 90 seconds." },
-  { q: "Do you use AI?", a: "Yes. AI draws and animates your film from the story and photos you give us. That's how it can cost $39 and be ready the same day." },
+  { q: "Do you use AI?", a: "Yes. AI draws and animates your film from the story and photos you give us. That's how it can start at $39 and be ready the same day." },
   { q: "What happens to my photos?", a: "We use them to make your film, which includes sending them to the AI services that draw and animate it. We don't post them, and your film goes only to the email you give us." },
   { q: "Can I give it as a gift?", a: "Yes. You get a video file you can send, save or play at the party." },
 ];
@@ -60,42 +58,24 @@ function Picture({ image, alt, label, className = "" }: { image: string; alt: st
   );
 }
 
-export function SampleFilm() {
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
+const HERO = [
+  { image: "/samples/gaby-20.webp", alt: "A 3D animated young woman with glasses and a red apron" },
+  { image: "/samples/3d-girl.webp", alt: "A 3D animated girl in a yellow sweater holding a red balloon" },
+  { image: "/samples/michifus-3d.webp", alt: "A 3D animated gray tabby cat" },
+  { image: "/samples/tom-3d.webp", alt: "A 3D animated boy in a red t-shirt" },
+];
 
-  useEffect(() => {
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) video.current?.play().catch(() => undefined);
-  }, []);
-
+// A row of faces on a phone, a wall of them beside the story box on a computer.
+export function HeroCast() {
   return (
-    <figure className="relative h-[17rem] overflow-hidden sm:h-96 lg:h-full">
-      <video
-        ref={video}
-        src="/samples/clay-neighbors.mp4"
-        poster="/samples/clay-neighbors.webp"
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        aria-label="A clay man helps his neighbor carry her groceries, walks with her through a market, and they run down the street together"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        className="absolute inset-0 size-full object-cover object-[50%_18%] lg:object-center"
-      />
-      <p className="absolute top-3 left-3 rounded-lg bg-pine px-3 py-2 font-bold lg:hidden">90 Second Stories</p>
-      <figcaption className="absolute bottom-3 left-3 rounded-lg bg-pine px-3 py-2 text-sm font-semibold lg:bottom-6 lg:left-6 lg:text-base">Sample claymation scene</figcaption>
-      <button
-        type="button"
-        onClick={() => (playing ? video.current?.pause() : video.current?.play())}
-        aria-label={playing ? "Pause the sample" : "Play the sample"}
-        className="absolute right-3 bottom-3 grid size-12 place-items-center rounded-full bg-pine lg:right-6 lg:bottom-6"
-      >
-        <svg viewBox="0 0 24 24" className="size-5 fill-current" aria-hidden="true">
-          <path d={playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4l13 8-13 8z"} />
-        </svg>
-      </button>
-    </figure>
+    <div className="grid grid-cols-4 lg:h-full lg:grid-cols-2 lg:grid-rows-2">
+      {HERO.map((item) => (
+        <div key={item.image} className="relative aspect-[3/4] sm:aspect-square lg:aspect-auto">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={item.image} alt={item.alt} className="absolute inset-0 size-full object-cover object-top" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -182,7 +162,8 @@ export function Sales({ onStart }: { onStart: () => void }) {
           <div className="relative grid rounded-3xl bg-white [--focus:var(--color-ink)] lg:grid-cols-[22rem_1fr]">
             <div className="p-6 md:p-12">
               <p className="text-xl font-bold">One film, one payment</p>
-              <p className="mt-3 font-display text-[6rem] leading-none sm:text-[7rem] lg:text-[8rem]">$39</p>
+              <p className="mt-4 font-display leading-none"><span className="block text-3xl">From</span> <span className="block text-[6rem] sm:text-[7rem] lg:text-[8rem]">$39</span></p>
+              <p className="mt-3 text-lg">Up to 6 characters. Each extra one is $5, up to 10.</p>
               <p className="mt-4 text-lg">No subscription. No account.</p>
             </div>
             <div className="relative border-t-4 border-dotted border-pine p-6 md:p-12 lg:border-t-0 lg:border-l-4">
@@ -196,7 +177,7 @@ export function Sales({ onStart }: { onStart: () => void }) {
                   </li>
                 ))}
               </ul>
-              <h2 className="mt-9 font-display text-3xl leading-tight md:text-4xl">Don&apos;t like it? Get your $39 back.</h2>
+              <h2 className="mt-9 font-display text-3xl leading-tight md:text-4xl">Don&apos;t like it? Get your money&nbsp;back.</h2>
               <p className="mt-2 max-w-prose text-lg">Watch your film first. If it isn&apos;t what you hoped for, tell us and we&apos;ll refund the whole payment.</p>
               {start("mt-7 w-full sm:w-auto")}
             </div>
