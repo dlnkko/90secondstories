@@ -6,33 +6,62 @@ import type { publicStory } from "@/lib/stories";
 
 type Story = ReturnType<typeof publicStory>;
 
-const CONTACT = "hello@90secondstories.com";
+const CONTACT = "diegolinaresd10@gmail.com";
+// Whop tells us about a payment a few seconds after it sends the buyer back.
+const CONFIRM_MS = 120_000;
 const button = "rounded-lg bg-marigold px-6 py-4 text-lg font-semibold text-ink hover:bg-marigold-dark disabled:opacity-60";
 
-export function StoryView({ initial }: { initial: Story }) {
+// returned: they come back from the checkout, so they never see the payment form again while we wait to hear of it.
+export function StoryView({ initial, returned = false }: { initial: Story; returned?: boolean }) {
   const [story, setStory] = useState<Story>(initial);
-  const waiting = !["ready", "preview", "preview_failed"].includes(story.status);
+  const [late, setLate] = useState(false);
+  const unpaid = ["preview", "planning", "preview_failed"].includes(story.status);
+  const confirming = returned && unpaid;
+  const waiting = confirming || !["ready", "preview", "preview_failed"].includes(story.status);
 
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(async () => {
       const response = await fetch(`/api/stories/${initial.id}`).catch(() => null);
       if (response?.ok) setStory(await response.json());
-    }, story.status === "planning" ? 3000 : 8000);
+    }, unpaid ? 3000 : 8000);
     return () => clearInterval(timer);
-  }, [waiting, initial.id, story.status]);
+  }, [waiting, initial.id, unpaid]);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setLate(true), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+
+  // Someone who paid in another tab and comes back to the preview must not be asked to pay twice.
+  useEffect(() => {
+    if (story.status !== "preview") return;
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      const response = await fetch(`/api/stories/${initial.id}`).catch(() => null);
+      if (response?.ok) setStory(await response.json());
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
+  }, [initial.id, story.status]);
 
   return (
     <main className="mx-auto min-h-dvh max-w-xl px-6 py-12">
-      {story.status === "planning" && <p role="status" className="flex min-h-[60dvh] items-center justify-center gap-3 text-lg font-semibold"><Spinner />Drawing your characters…</p>}
-      {story.status === "preview_failed" && <Message title="We couldn't prepare this story." text="You haven't been charged. Please try again." />}
-      {story.status === "preview" && <Preview story={story} />}
+      {confirming && <Confirming story={story} late={late} />}
+      {!confirming && story.status === "planning" && <p role="status" className="flex min-h-[60dvh] items-center justify-center gap-3 text-lg font-semibold"><Spinner />Drawing your characters…</p>}
+      {!confirming && story.status === "preview_failed" && <Message title="We couldn't prepare this story." text="You haven't been charged. Please try again." />}
+      {!confirming && story.status === "preview" && <Preview story={story} />}
       {story.status === "generating" && <Generating story={story} onSaved={() => setStory({ ...story, emailSaved: true })} />}
       {story.status === "ready" && <Film story={story} />}
       {story.status === "failed" && (
         <Message title="Your film needs a little more time." text="Something went wrong while making it. We've been told, and your payment is safe." />
       )}
-      {["generating", "ready", "failed"].includes(story.status) && <Contact story={story} />}
+      {(confirming || !unpaid) && <Contact story={story} />}
     </main>
   );
 }
@@ -43,6 +72,27 @@ function Message({ title, text }: { title: string; text: string }) {
       <h1 className="font-display text-4xl leading-tight">{title}</h1>
       <p className="mt-4 text-lg">{text}</p>
     </div>
+  );
+}
+
+function Confirming({ story, late }: { story: Story; late: boolean }) {
+  if (late) {
+    return (
+      <>
+        <Message title="We haven't received your payment yet." text="If you paid, it can take a few more minutes, and this page will update on its own. You don't need to pay again." />
+        <p className="mt-4 text-lg">
+          If the payment didn&apos;t go through, <a href={`/story/${story.id}`} className="font-semibold underline underline-offset-4">go back and try again</a>.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1 className="font-display text-4xl leading-tight">Thank you!</h1>
+      <p className="mt-4 text-lg">We&apos;ll send your film to your email as soon as it&apos;s ready.</p>
+      <p role="status" className="mt-8 flex items-center gap-3 text-lg font-semibold"><Spinner />Confirming your payment…</p>
+      <Cast story={story} />
+    </>
   );
 }
 
@@ -145,14 +195,14 @@ function Preview({ story }: { story: Story }) {
 function Contact({ story }: { story: Story }) {
   return (
     <div className="mt-10 border-t border-line pt-6">
-      <p className="text-lg">Is something wrong with your film?</p>
+      <p className="text-lg">Is there a problem with your film? Write to us and we&apos;ll help you.</p>
       <a
         href={`mailto:${CONTACT}?subject=${encodeURIComponent(`Help with my film (${story.id})`)}`}
         className="mt-3 flex min-h-14 items-center justify-center rounded-lg border border-line px-6 text-lg font-semibold hover:bg-white"
       >
         Contact us
       </a>
-      <p className="mt-3 text-muted">Or write to {CONTACT}</p>
+      <p className="mt-3 text-center text-lg break-words">{CONTACT}</p>
     </div>
   );
 }
@@ -217,12 +267,10 @@ function Generating({ story, onSaved }: { story: Story; onSaved: () => void }) {
 
   return (
     <>
-      <h1 className="font-display text-4xl leading-tight">Your film is being made.</h1>
-      <p className="mt-4 text-lg">
-        It takes less than 30 minutes. We&apos;ll email you the link, and it will also play right here.
-      </p>
+      <h1 className="font-display text-4xl leading-tight">Thank you!</h1>
+      <p className="mt-4 text-xl font-semibold">Your film is being made right now.</p>
       {story.emailSaved ? (
-        <p role="status" className="mt-8 text-lg">We&apos;ll email it to you the moment it&apos;s ready. You can close this page.</p>
+        <p role="status" className="mt-2 text-lg">We&apos;ll send it to your email when it&apos;s ready, usually in less than 30 minutes. You can close this page. If you don&apos;t see our email, check your spam folder.</p>
       ) : (
         <form onSubmit={save} className="mt-8">
           <EmailField label="Where should we send it?" value={email} onChange={setEmail} />

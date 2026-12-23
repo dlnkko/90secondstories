@@ -13,7 +13,7 @@ function config() {
   };
 }
 
-// The payment link, carrying the story it pays for and returning to that story. Extra people need a plan with their own price, which Whop creates once and then finds again.
+// The payment link, carrying the story it pays for and returning to its thank-you page. Extra people need a plan with their own price, which Whop creates once and then finds again.
 export async function storyCheckout(storyId: string, price: number) {
   const { apiKey, companyId, planId, productId } = config();
   if (!apiKey || !companyId || !planId) throw new Error("Whop is not configured.");
@@ -35,7 +35,7 @@ export async function storyCheckout(storyId: string, price: number) {
           },
         }),
     metadata: { story_id: storyId },
-    redirect_url: `${CANONICAL_ORIGIN}/story/${storyId}`,
+    redirect_url: `${CANONICAL_ORIGIN}/story/${storyId}/thanks`,
   });
   if (!session.purchase_url) throw new Error("Whop returned no payment link.");
   const plan = session.variant;
