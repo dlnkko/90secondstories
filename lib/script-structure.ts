@@ -2,6 +2,7 @@ import { getSecrets } from "./config";
 import { looksLikeSpeaker, normalizeVoiceoverCues } from "./script-cues";
 import { scriptAsksForCameras } from "./shots";
 import { sonnetText } from "./sonnet";
+import { shortName, twoAgesProblem, type TwoAges } from "./two-ages";
 
 const GEMINI_MODEL = "gemini-3.8-flash";
 const CHUNK = 180_000;
@@ -251,10 +252,10 @@ export function dialogueProblem(screenplay: string, seconds = 90) {
 // The customer named these people, and may have paid for some of them, so a script without one is not finished.
 export function missingPeople(screenplay: string, people: string[]) {
   const text = screenplay.toLowerCase();
-  return people.filter((name) => !text.includes(name.trim().toLowerCase()) && !text.includes(name.trim().toLowerCase().split(/\s+/)[0]));
+  return people.filter((name) => !text.includes(shortName(name).toLowerCase()));
 }
 
-export async function structureScript(source: string, seconds: number, people: string[] = []) {
+export async function structureScript(source: string, seconds: number, people: string[] = [], twoAges: TwoAges[] = []) {
   const story = normalizeVoiceoverCues(source).trim();
   if (!story) throw new Error("Missing script.");
   const text = `FILM LENGTH: ${seconds} seconds\n\n${story}`;
@@ -270,7 +271,11 @@ export async function structureScript(source: string, seconds: number, people: s
       if (screenplay.length < 40) continue;
       const missing = missingPeople(screenplay, people);
       problem = missing.length ? `${missing.join(", ")} never appears. Every person in the source's list of main people is in CAST and seen in at least one scene.` : dialogueProblem(screenplay, seconds);
-      if (!problem) return screenplay;
+      if (!problem) {
+        problem = twoAgesProblem(screenplay, twoAges);
+        // The storyboard gives each scene one age anyway, so the last writer's draft is not thrown away for this.
+        if (!problem || write === claudeScreenplay) return screenplay;
+      }
       console.warn("screenplay rejected", problem);
     } catch (error) {
       // This model could not read the document. The next one tries.

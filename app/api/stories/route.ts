@@ -39,6 +39,16 @@ export async function POST(request: Request) {
   }
 }
 
+function age(value: unknown) {
+  const years = Number(value);
+  return Number.isInteger(years) && years > 0 && years < 111 ? years : undefined;
+}
+
+function readTwoAges(value: unknown): StoryPerson["twoAges"] {
+  const ages = value as Record<string, unknown>;
+  return { then: age(ages.then), now: age(ages.now), photoIs: ages.photoIs === "then" ? "then" : "now" };
+}
+
 function readPeople(value: FormDataEntryValue | null): StoryPerson[] | undefined {
   if (typeof value !== "string" || !value) return undefined;
   const list = JSON.parse(value) as unknown;
@@ -46,13 +56,13 @@ function readPeople(value: FormDataEntryValue | null): StoryPerson[] | undefined
   return list.slice(0, 10).map((item) => {
     const person = (item || {}) as Record<string, unknown>;
     const photo = Number(person.photo);
-    const years = Number(person.years);
     return {
       name: String(person.name || ""),
       about: String(person.about || ""),
       ...(Number.isInteger(photo) && photo >= 0 ? { photo } : {}),
       ...(person.age === "younger" || person.age === "older" ? { age: person.age } : {}),
-      ...(Number.isInteger(years) && years > 0 && years < 100 ? { years } : {}),
+      ...(age(person.years) ? { years: age(person.years) } : {}),
+      ...(person.twoAges ? { twoAges: readTwoAges(person.twoAges) } : {}),
     };
   });
 }

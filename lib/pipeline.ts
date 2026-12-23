@@ -20,6 +20,7 @@ import { applyScriptLooks } from "./cast-roster";
 import { assignCharacterSourcePhotos, dropUnscriptedDialogue, isUnseenVoice, partNeedsPackshot, promptReadyReferences, refineStoryLeads, sceneRequiresAsset } from "./refs";
 import { abortableDelay, isAbortError, throwIfAborted } from "./abort";
 import { uploadToRevana } from "./revana-files";
+import { shortName, withoutAge, withoutUnseenAges } from "./two-ages";
 import { characterAnchorPrompt, characterLookFromPhotoPrompt, characterLookFromTextPrompt, characterLookPrompt, characterLookRevisionPrompt, labeledReferencePrompt, locationPlatePrompt, openingFrameCharacters, packedScenePrompt, promptSceneNumbers, sceneFramePrompt, type PromptRef } from "./style";
 import { clockBeatSeconds, exactFilmParts, fitPartsToBudget, fitSpokenScenes, packScenesIntoParts, sceneBreaks, sceneDurationFloor, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot, splitIntoEqualTakes, takeMaxSeconds } from "./timing";
 import { ensureSongWords, expandSongScenes } from "./song";
@@ -1265,7 +1266,13 @@ async function createCharacterLook(
     if (!url) throw new Error(`Couldn't upload the ${photo.label} photo for ${character.name}.`);
     inputUrls.push(url);
   }
-  const fromPhoto = Boolean(!revisionNotes && photo && inputUrls.length);
+  // Without a photo, the second age copies the face already drawn for the first one.
+  const twin = !revisionNotes && !photo ? project.characters.find((item) => item.id === character.drawFrom) : undefined;
+  if (twin) {
+    const face = await resolveUploadUrl(twin.portraitRemoteUrl, twin.portraitPublicPath, abortSignal);
+    if (face) inputUrls.push(face);
+  }
+  const fromPhoto = Boolean(!revisionNotes && (photo || twin) && inputUrls.length);
   const prompt = revisionNotes
     ? characterLookRevisionPrompt(character, project.style, revisionNotes)
     : fromPhoto
@@ -1304,7 +1311,7 @@ async function createCharacterLook(
 export function namelessPrompt(prompt: string, name: string) {
   const full = name.trim();
   if (!full) return prompt;
-  const first = full.split(/\s+/)[0];
+  const first = shortName(withoutAge(full));
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return [full, first.length >= 3 ? first : full]
     .reduce(
@@ -1837,6 +1844,11 @@ async function collectLongformReferences(project: Project, batch: Batch, abortSi
 }
 
 async function collectReferences(project: Project, batch: Batch, abortSignal?: AbortSignal) {
+  const found = await collectPartReferences(project, batch, abortSignal);
+  return { ...found, imageEntries: withoutUnseenAges(project, batch.sceneIndexes, found.imageEntries) };
+}
+
+async function collectPartReferences(project: Project, batch: Batch, abortSignal?: AbortSignal) {
   if (project.style === "realistic") return collectRealisticReferences(project, batch, abortSignal);
   if (!shouldGenerateOneShot(project.targetDurationSeconds, project.scenes, takeMaxSeconds(project))) {
     return collectLongformReferences(project, batch, abortSignal);

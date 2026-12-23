@@ -1,3 +1,4 @@
+import { wholeName } from "./two-ages";
 import type { Project, Scene } from "./types";
 
 export type SeenCard = {
@@ -320,7 +321,7 @@ function sceneHasSomeone(project: Project, scene?: Scene) {
   return project.characters.some((character) => {
     const name = character.name.trim();
     if (!name) return false;
-    return new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(blob);
+    return new RegExp(wholeName(name), "i").test(blob);
   });
 }
 

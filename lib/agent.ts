@@ -3,6 +3,7 @@ import { clampTotalDuration, createId, slugify, normalizeAspectRatio } from "./i
 import { generateBatchVideo, planSeedanceBatches, startProduce, summarizeLibrary, ensureProductUnderstanding } from "./pipeline";
 import { driveProduce } from "./produce";
 import { applyScriptLooks, castBrief, lookIsThin } from "./cast-roster";
+import { castName, settleTwoAges } from "./two-ages";
 import { diversifyInventedCast, englishExtraName, englishSpeakerName, packedScenePrompt, stampProductPlacement } from "./style";
 import { dropSpeechFragments } from "./speech-echo";
 import { balancePartSceneSeconds, estimateSceneSeconds, fitSpokenScenes, parseDurationFromText, sceneHasStory, sceneSpeechFloor, shouldGenerateOneShot, storyArc, takeMaxSeconds, userTimedSeconds } from "./timing";
@@ -1234,7 +1235,7 @@ async function executeTool(
         previousCharacters.set(character.name.toLowerCase(), character);
       }
       project.characters = characters.map((item) => {
-        const name = englishSpeakerName(String(item.name), String(item.description || ""));
+        const name = castName(project, String(item.name)) || englishSpeakerName(String(item.name), String(item.description || ""));
         const slug = slugify(name);
         const prior = previousCharacters.get(slug) || previousCharacters.get(name.toLowerCase());
         return {
@@ -1250,6 +1251,8 @@ async function executeTool(
           ...(prior?.lookPrompt ? { lookPrompt: prior.lookPrompt } : {}),
           ...(prior?.photoLook ? { photoLook: prior.photoLook } : {}),
           ...(prior?.photoAge ? { photoAge: prior.photoAge, photoYears: prior.photoYears } : {}),
+          ...(prior?.drawFrom ? { drawFrom: prior.drawFrom } : {}),
+          ...(prior?.shownAs ? { shownAs: prior.shownAs } : {}),
           portraitFileName: prior?.portraitFileName,
           portraitPublicPath: prior?.portraitPublicPath,
           portraitRemoteUrl: prior?.portraitRemoteUrl,
@@ -1263,7 +1266,7 @@ async function executeTool(
         const dialogue = project.song
           ? []
           : ((item.dialogue as Array<{ speaker: string; line: string; thought?: boolean }>) || []).map((line) => ({
-              speaker: englishSpeakerName(line.speaker),
+              speaker: castName(project, line.speaker) || englishSpeakerName(line.speaker),
               line: line.line,
               ...(line.thought ? { voiceover: true } : {}),
             }));
@@ -1283,8 +1286,8 @@ async function executeTool(
           title: String(item.title || ""),
           summary,
           location: String(item.location || ""),
-          characterNames: ((item.character_names as string[]) || []).map((name) => englishSpeakerName(name)),
-          extraNames: ((item.extra_names as string[]) || []).map((name) => englishExtraName(name)),
+          characterNames: ((item.character_names as string[]) || []).map((name) => castName(project, name) || englishSpeakerName(name)),
+          extraNames: ((item.extra_names as string[]) || []).map((name) => castName(project, name) || englishExtraName(name)),
           dialogue,
           estimatedSeconds: Math.max(2, raw > 0 ? raw : computed),
           camera: String(item.camera || shots[0]?.camera || ""),
@@ -1299,6 +1302,7 @@ async function executeTool(
       splitPackedBeats(project);
       splitLongExchanges(project);
       dropRepeatedLines(project);
+      settleTwoAges(project);
       refineStoryLeads(project);
       diversifyInventedCast(project);
       applyScriptLooks(project);

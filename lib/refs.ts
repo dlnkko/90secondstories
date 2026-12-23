@@ -1,10 +1,11 @@
+import { castNames } from "./two-ages";
 import { createId, slugify } from "./ids";
 import { hasVoiceoverMark } from "./voiceover-mark";
 import { productCalledPhrases, productFacts } from "./product-facts";
 import type { Character, Project, ReferenceAsset, ReferenceKind, Scene } from "./types";
 
-// The ten people a customer can add, and two more the story brings.
-export const MAX_CAST_LEADS = 12;
+// The ten people a customer can add, each at up to two ages.
+export const MAX_CAST_LEADS = 20;
 
 export const SLOT_QUOTA: Record<Exclude<ReferenceKind, "other">, number> = {
   character: 8,
@@ -449,6 +450,14 @@ export function assignCharacterSourcePhotos(project: Project) {
   const map = new Map<string, ReferenceAsset>();
   const usedPhotos = new Set<string>();
   const usedLeads = new Set<string>();
+  // The customer said whose photo each one is. Two ages of one person share it, and nobody else ever gets it.
+  if (project.mainPeople?.length) {
+    for (const character of leads) {
+      const photo = photos.find((item) => item.id === character.sourceRefId);
+      if (photo) map.set(character.id, photo);
+    }
+    return map;
+  }
 
   const ranked = photos.flatMap((photo) =>
     leads.map((character) => ({
@@ -603,10 +612,10 @@ export function refineStoryLeads(project: Project) {
   }
 
   // The customer named these people, so they are drawn even when they only appear in a group.
-  const named = (project.mainPeople || []).map(characterKey);
+  const named = castNames(project).map(characterKey);
   for (const character of project.characters) {
     const key = characterKey(character.name);
-    if (key && named.some((name) => name === key || name.split(" ")[0] === key || key.split(" ")[0] === name)) storyKeys.add(key);
+    if (named.includes(key)) storyKeys.add(key);
   }
 
   for (const key of storyKeys) montageOnly.delete(key);

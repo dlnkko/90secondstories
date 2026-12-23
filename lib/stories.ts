@@ -9,10 +9,11 @@ import { driveProduce } from "./produce";
 import { emptySlot, syncReferenceInclusion } from "./refs";
 import { structureScript } from "./script-structure";
 import { createId, slugify } from "./ids";
-import { drawPreviewCast, photoLooks, previewPeople } from "./preview-cast";
+import { drawPreviewCast, drawRestOfCast, photoLooks, previewPeople } from "./preview-cast";
 import { filmPrice, MAX_PEOPLE } from "./price";
 import { createProject, getProject, resetStoryboard, saveProject } from "./store";
 import { ensureStoryBrief } from "./story-brief";
+import { castNames, twoAgeNames, twoAgesNotes } from "./two-ages";
 import type { Character, Project } from "./types";
 import { projectDeliveredSrc } from "./video-jobs";
 import { claimProject, planningProjectIds, saveClaimedProject, workerEnabled } from "./worker-db";
@@ -25,8 +26,15 @@ const OWNER = "stories";
 export type StoryStyle = "pixar" | "claymation";
 export type StoryPhoto = { name: string; buffer: Buffer; mime: string };
 // A main person from the funnel. photo is the index of their photo, if they sent one.
-// age and years say how old to draw them, compared with the photo.
-export type StoryPerson = { name: string; about: string; photo?: number; age?: "younger" | "older"; years?: number };
+// age and years say how old to draw them, compared with the photo. twoAges shows them young and then older, and photoIs says which of the two is in the photo.
+export type StoryPerson = {
+  name: string;
+  about: string;
+  photo?: number;
+  age?: "younger" | "older";
+  years?: number;
+  twoAges?: { then?: number; now?: number; photoIs: "then" | "now" };
+};
 
 const PHOTO_EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
 
@@ -75,17 +83,32 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
     project.references.push(slot);
     slots.push(slot.id);
   }
-  project.characters = people.map((person) => ({
-    id: createId("char"),
-    name: person.name,
-    slug: slugify(person.name),
-    description: person.about,
-    voiceNotes: "",
-    isExtra: false,
-    lookConfirmed: false,
-    clips: [],
-    ...(person.photo !== undefined && slots[person.photo] ? { sourceRefId: slots[person.photo], ...(person.age ? { photoAge: person.age, photoYears: person.years } : {}) } : {}),
-  }));
+  project.characters = people.flatMap((person): Character[] => {
+    const make = (name: string, more: Partial<Character> = {}): Character => ({
+      id: createId("char"),
+      name,
+      slug: slugify(name),
+      description: person.about,
+      voiceNotes: "",
+      isExtra: false,
+      lookConfirmed: false,
+      clips: [],
+      ...(sourceRefId ? { sourceRefId } : {}),
+      ...more,
+    });
+    const sourceRefId = person.photo === undefined ? undefined : slots[person.photo];
+    if (!person.twoAges) return [make(person.name, sourceRefId && person.age ? { photoAge: person.age, photoYears: person.years } : {})];
+    const { then, now, photoIs } = person.twoAges;
+    const pair = twoAgeNames(person.name);
+    project.twoAges = [...(project.twoAges || []), pair];
+    const young = make(pair.then, { photoYears: then, shownAs: `${person.name}, ${then ? `age ${then}` : "back then"}` });
+    const older = make(pair.now, { photoYears: now, shownAs: `${person.name}, ${now ? `age ${now}` : "today"}` });
+    if (!sourceRefId) Object.assign(older, { drawFrom: young.id, photoAge: "older" });
+    else if (photoIs === "then") older.photoAge = "older";
+    else young.photoAge = "younger";
+    return [young, older];
+  });
+  project.castNames = project.characters.map((character) => character.name);
   syncReferenceInclusion(project);
   await saveProject(project);
   return project;
@@ -103,14 +126,25 @@ async function runStage(project: Project, signal: AbortSignal) {
   if (project.planStage === "looks") {
     await drawPreviewCast(project, signal);
   } else if (project.planStage === "script") {
-    project.scriptText = await structureScript(`${project.scriptSource || project.scriptText}${photoLooks(project)}`, STORY_SECONDS, project.mainPeople);
+    project.scriptText = await structureScript(
+      `${project.scriptSource || project.scriptText}${photoLooks(project)}${twoAgesNotes(project.twoAges)}`,
+      STORY_SECONDS,
+      castNames(project),
+      project.twoAges,
+    );
     project.targetDurationSeconds = STORY_SECONDS;
   } else if (project.planStage === "reading") {
     await ensureStoryBrief(project, signal);
   } else if (project.planStage === "scenes") {
-    if (project.scenes.length) resetStoryboard(project);
+    if (project.scenes.length) {
+      // A second try keeps the pictures the customer already approved.
+      const cast = project.characters;
+      resetStoryboard(project);
+      project.characters = cast;
+    }
     await runAgent({ project, mode: "plan", fitToDuration: true, onEvent: () => undefined, abortSignal: signal });
   } else {
+    await drawRestOfCast(project, signal);
     await ensureCharacterLooks(project, () => undefined, signal);
     if (!looksReady(project)) throw new Error("Couldn't draw every character.");
   }
@@ -318,7 +352,7 @@ export function publicStory(project: Project, order: Order | null) {
     status,
     price: filmPrice(project.mainPeople?.length),
     characters: leadCharacters(project).map((character) => ({
-      name: character.name,
+      name: character.shownAs || character.name,
       image: character.portraitPublicPath || character.portraitRemoteUrl || "",
     })),
     emailSaved: Boolean(order?.email),

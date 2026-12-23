@@ -1,3 +1,4 @@
+import { shortName, wholeName } from "./two-ages";
 import { humanKinName, humanKinPhrase, speciesAbout } from "./cast-roster";
 import { characterRole, charactersPresent, continuityPass } from "./continuity";
 import { slugify } from "./ids";
@@ -196,6 +197,9 @@ function portraitSubject(character: Character, script = "") {
 const GARMENT =
   /\b((?:yesterday's\s+|her\s+|his\s+|their\s+)?(?:(?:light|dark|faded|old|worn|gray|grey|blue|black|white|red|green|brown|navy|pink|yellow|beige|olive|purple|orange)\s+){0,2}(?:hoodie|t-?shirt|tee|shirt|blouse|dress|skirt|jeans|pants|trousers|shorts|jacket|coat|sweater|sweatshirt|cardigan|suit|uniform|scrubs|sneakers?|shoes?|boots?|sandals?|heels?|hat|cap|beanie|scarf|glasses|sunglasses|leggings|sweatpants|joggers|blazer|vest|polo|tank top|crop top))\b/gi;
 
+// "In her green blouse" is what the picture already shows. "His hat in one hand" is part of the action and stays.
+const WORN = new RegExp(`,?\\s+(?:in|wearing)\\s+(?:(?:a|an|the|his|her|their)\\s+)?${GARMENT.source}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)(?:(?:a|an|the|his|her|their)\\s+)?${GARMENT.source})*(?!\\s+(?:and\\s+)?(?:pocket|hand)|[\\w-])`, "gi");
+
 // "No coat" and "without a hat" name clothes the person is not wearing.
 const NOT_WORN = /\b(?:no|without(?:\s+(?:a|an|any|his|her|their))?)\s+(?:[a-z-]+\s+)?(?:coat|overcoat|topcoat|jacket|hat|beret|shoes|gloves|scarf|glasses|tie|shirt|sweater|apron|cap|boots|socks|umbrella)\b/gi;
 
@@ -232,7 +236,7 @@ function openingOutfit(character: Character, script = "") {
   if (described.length) return described.join(" and ");
   const name = character.name.trim();
   if (!name || !script.trim()) return "";
-  const named = new RegExp(`\\b${escapeRegExp(name)}\\b`, "i");
+  const named = new RegExp(wholeName(name), "i");
   for (const sentence of script.split(/(?<=[.!?\n])\s+/)) {
     if (!named.test(sentence)) continue;
     const found = garmentPhrases(sentence);
@@ -248,12 +252,12 @@ function openingGarments(project: Project, name: string) {
   return garmentPhrases(openingOutfit(character, script));
 }
 
-function hideOpeningOutfit(text: string, project: Project) {
+export function hideOpeningOutfit(text: string, project: Project) {
   const names = project.characters.map((character) => character.name.trim()).filter(Boolean);
   if (!names.length) return text;
   let last = "";
   const sentences = text.split(/(?<=[.!?])\s+/).map((sentence) => {
-    const mentioned = names.filter((name) => new RegExp(`\\b${escapeRegExp(name)}\\b`, "i").test(sentence));
+    const mentioned = names.filter((name) => new RegExp(wholeName(name), "i").test(sentence));
     if (mentioned.length) last = mentioned[0];
     const person = mentioned[0] || last;
     const opening = person ? openingGarments(project, person) : [];
@@ -264,8 +268,7 @@ function hideOpeningOutfit(text: string, project: Project) {
       worn.some((phrase) => !opening.some((item) => sameGarment(item, phrase)));
     if (changed) return sentence;
     return sentence
-      .replace(GARMENT, " ")
-      .replace(/\s+\b(?:in|wearing)\b\s*(?=[.,]|$)/gi, "")
+      .replace(WORN, "")
       .replace(/\s{2,}/g, " ")
       .replace(/\s+([,.])/g, "$1")
       .trim();
@@ -324,7 +327,7 @@ export function characterLookFromPhotoPrompt(style: VisualStyle, lookNote = "", 
     const signs = older
       ? "Clearly older than in the photo: the wrinkles, the hair color, and the build of that age."
       : "Clearly younger than in the photo: the smooth skin, the build, and the hair color they had back then, with no wrinkles or gray hair that age would not have.";
-    who = ` Draw this same person ${at}, not at the age in the photo. ${signs}`;
+    who = ` Draw this same person ${at}, not at the age in the photo. ${signs}${characterKind(then)}`;
     const { worn, missing } = describedOutfit(then);
     if (worn) clothes = ` Wearing ${worn}. Do not copy the clothes in the photo.${missing.length ? ` Not wearing: ${missing.join(", ")}.` : ""}`;
   }
@@ -356,9 +359,15 @@ export function locationPlatePrompt(name: string, style: VisualStyle, fromPhoto:
 }
 
 // A person described only in words: Gemini's sentence, in the chosen style.
+// "Man, 22, thin" starts with what they are. The name is not sent, so without this a look that forgets it is drawn as anyone.
+function characterKind(character: Character) {
+  const kind = (character.photoLook || character.description || "").match(/^\s*(?:an?\s+)?([^,.\d]{2,40}),/i)?.[1]?.trim().toLowerCase();
+  return kind ? ` The character is a ${kind}.`.replace(/ a (?=[aeiou])/, " an ") : "";
+}
+
 export function characterLookFromTextPrompt(character: Character, style: VisualStyle) {
   const look = (character.lookPrompt || character.description || "").trim().replace(/[. ]+$/, "");
-  return `${imageStyleLead(style)} portrait of ${character.name}: ${look}. ${portraitCraft(style)} One character, seen from the waist up, facing the camera, plain gray background.`;
+  return `${imageStyleLead(style)} portrait of ${character.name}: ${look}.${characterKind(character)} ${portraitCraft(style)} One character, seen from the waist up, facing the camera, plain gray background.`;
 }
 
 export function characterLookRevisionPrompt(character: Character, style: VisualStyle, notes: string) {
@@ -631,9 +640,8 @@ export function englishSpeakerName(name: string, description = "") {
     if (female) return age ? `the ${age}-year-old woman` : "the woman";
     return age ? `the ${age}-year-old man` : "the man";
   }
-  const first = raw.split(/\s+/)[0];
-  if (/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{2,16}$/.test(first)) return first;
-  return raw;
+  // "Mama Gaby" stays whole. Only what follows a comma or a bracket is dropped.
+  return raw.split(/\s*[,(]/)[0].replace(/\s+/g, " ") || raw;
 }
 
 function toEnglishSpeaker(name: string, description = "") {
@@ -681,7 +689,7 @@ function pickUnused(pool: string[], used: Set<string>) {
 
 function renameCastMember(project: Project, from: string, to: string) {
   const needle = from.trim().toLowerCase();
-  const pattern = new RegExp(`\\b${escapeRegExp(from)}\\b`, "g");
+  const pattern = new RegExp(wholeName(from), "g");
   for (const scene of project.scenes || []) {
     scene.characterNames = (scene.characterNames || []).map((name) => (name.trim().toLowerCase() === needle ? to : name));
     scene.extraNames = (scene.extraNames || []).map((name) => (name.trim().toLowerCase() === needle ? to : name));
@@ -695,6 +703,8 @@ function renameCastMember(project: Project, from: string, to: string) {
 
 /** Drop the model's repeated default woman. A photo, or a script that names her, stays. */
 export function diversifyInventedCast(project: Project) {
+  // The customer said how these people look.
+  if (project.mainPeople?.length) return;
   const script = `${project.scriptText || ""}\n${project.song?.productBrief || ""}`;
   const wantsMaya = /\bmaya\b/i.test(script);
   const wantsDark = /\b(dark\s*skin|black\s*skin|dark-skinned|piel oscura|piel negra)\b/i.test(script);
@@ -1107,7 +1117,7 @@ function applyInlineRefTags(text: string, images: PromptRef[], videos: PromptRef
       const unique = [...new Set(aliases)].sort((a, b) => b.length - a.length);
       for (const alias of unique) {
         replacements.push({
-          pattern: new RegExp(`\\b${escapeRegExp(alias)}\\b`, "gi"),
+          pattern: new RegExp(wholeName(alias), "gi"),
           tag,
         });
       }
@@ -1115,7 +1125,7 @@ function applyInlineRefTags(text: string, images: PromptRef[], videos: PromptRef
     }
     if (item.kind === "logo") {
       replacements.push({
-        pattern: new RegExp(`\\b${escapeRegExp(name)}\\b`, "gi"),
+        pattern: new RegExp(wholeName(name), "gi"),
         tag,
         first: `${tag} which is the ${name} logo, same mark as the attached photo, drawn in ${look}`,
       });
@@ -1123,7 +1133,7 @@ function applyInlineRefTags(text: string, images: PromptRef[], videos: PromptRef
     }
     if (item.kind === "location") {
       replacements.push({
-        pattern: new RegExp(`\\b${escapeRegExp(name)}\\b`, "gi"),
+        pattern: new RegExp(wholeName(name), "gi"),
         tag,
         first: `${tag} which is the ${name} location from the attached photo, drawn in ${look}`,
       });
@@ -1131,7 +1141,7 @@ function applyInlineRefTags(text: string, images: PromptRef[], videos: PromptRef
     }
     if (item.kind === "character") {
       replacements.push({
-        pattern: new RegExp(`\\b${escapeRegExp(name)}\\b`, "gi"),
+        pattern: new RegExp(wholeName(name), "gi"),
         tag,
       });
     }
@@ -1141,7 +1151,7 @@ function applyInlineRefTags(text: string, images: PromptRef[], videos: PromptRef
     if (!name || item.kind === "narrator") return;
     const tag = `@Video${index + 1}`;
     replacements.push({
-      pattern: new RegExp(`\\b${escapeRegExp(name)}\\b`, "gi"),
+      pattern: new RegExp(wholeName(name), "gi"),
       tag,
       always: undefined,
     });
@@ -1364,16 +1374,16 @@ function buildTags(project: Project, images: PromptRef[], videos: PromptRef[]) {
   const placeWords = project.scenes.map((scene) => scene.location || "").join(" ").toLowerCase();
   for (const [key, tag] of people) {
     const full = project.characters.find((item) => item.name.trim().toLowerCase() === key)?.name.trim() || key;
-    const first = full.split(/\s+/)[0];
+    const first = shortName(full);
     const firstIsUnique =
       first.length >= 3 &&
       first !== full &&
-      project.characters.filter((item) => item.name.trim().split(/\s+/)[0].toLowerCase() === first.toLowerCase()).length === 1;
+      project.characters.filter((item) => shortName(item.name).toLowerCase() === first.toLowerCase()).length === 1;
     const names = firstIsUnique ? [full, first] : [full];
     // A role named after a place word ("Gym" in "home gym") only matches when capitalized.
     // Pronoun names (Him, Her) must not replace every "him" and "her" in the action.
     const pronoun = names.some((name) => /^(?:he|she|him|her|his|hers|they|them)$/i.test(name));
-    const exact = pronoun || names.some((name) => new RegExp(`\\b${escapeRegExp(name.toLowerCase())}\\b`).test(placeWords));
+    const exact = pronoun || names.some((name) => new RegExp(wholeName(name.toLowerCase())).test(placeWords));
     swaps.push({ tag, names, person: true, exact });
   }
   return { people, refs, swaps, narratorTag };
@@ -1438,11 +1448,11 @@ function applyTags(text: string, swaps: TagSwap[]) {
   let next = text;
   for (const { name, tag, exact } of pairs) {
     const pattern = exact
-      ? new RegExp(`(?<![@\\w])(?:[Tt]he\\s+)?${escapeRegExp(name)}\\b`, "g")
-      : new RegExp(`(?<![@\\w])(?:the\\s+)?${escapeRegExp(name)}\\b`, "gi");
+      ? new RegExp(`(?<![@\\w])(?:[Tt]he\\s+)?${escapeRegExp(name)}(?![\\wÀ-ɏ])`, "g")
+      : new RegExp(`(?<![@\\w])(?:the\\s+)?${escapeRegExp(name)}(?![\\wÀ-ɏ])`, "gi");
     next = replaceOutsideQuotes(next, pattern, () => tag);
     if (exact && name.toUpperCase() !== name) {
-      next = replaceOutsideQuotes(next, new RegExp(`(?<![@\\w])${escapeRegExp(name.toUpperCase())}\\b`, "g"), () => tag);
+      next = replaceOutsideQuotes(next, new RegExp(`(?<![@\\w])${escapeRegExp(name.toUpperCase())}(?![\\wÀ-ɏ])`, "g"), () => tag);
     }
   }
   for (const swap of swaps) {
@@ -2320,7 +2330,7 @@ function proseSpeaker(project: Project, name: string, looks: string, continued: 
   const matched = looks
     .split(/\n|(?<=[.!?])\s+/)
     .map((line) => line.trim())
-    .find((line) => new RegExp(`\\b${escapeRegExp(name)}\\b`, "i").test(line));
+    .find((line) => new RegExp(wholeName(name), "i").test(line));
   const fromVideo = (matched || "")
     .replace(new RegExp(`^${escapeRegExp(name)}\\s*,?\\s*(?:is\\s+)?`, "i"), "")
     .replace(/[.]+$/, "")
@@ -2352,7 +2362,7 @@ function identityPhrase(project: Project, name: string, tag: string) {
 function stanceClause(text: string, name: string, tag: string, place: string) {
   const sentences = text.split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter(Boolean);
   const hit =
-    sentences.find((sentence) => new RegExp(`\\b${escapeRegExp(name)}\\b`, "i").test(sentence) || sentence.includes(tag)) ||
+    sentences.find((sentence) => new RegExp(wholeName(name), "i").test(sentence) || sentence.includes(tag)) ||
     sentences[0] ||
     "";
   const words = hit.replace(/\s+/g, " ").split(/\s+/).filter(Boolean).slice(0, 18);

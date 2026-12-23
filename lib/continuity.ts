@@ -1,3 +1,4 @@
+import { shortName, wholeName } from "./two-ages";
 import { samePlace } from "./places";
 import { isUnseenVoice } from "./refs";
 import type { Character, Project, Scene } from "./types";
@@ -79,9 +80,9 @@ function escapeRegExp(value: string) {
 }
 
 function nameAt(text: string, name: string) {
-  const first = name.trim().split(/\s+/)[0] || "";
+  const first = shortName(name);
   if (first.length < 2) return -1;
-  const match = text.match(new RegExp(`\\b${escapeRegExp(first)}\\b`, "i"));
+  const match = text.match(new RegExp(wholeName(first), "i"));
   return typeof match?.index === "number" ? match.index : -1;
 }
 
@@ -174,9 +175,9 @@ function propsIn(sentence: string) {
 }
 
 function lastNameAt(text: string, name: string) {
-  const first = name.trim().split(/\s+/)[0] || "";
+  const first = shortName(name);
   if (first.length < 2) return -1;
-  const hits = [...text.matchAll(new RegExp(`\\b${escapeRegExp(first)}\\b`, "gi"))];
+  const hits = [...text.matchAll(new RegExp(wholeName(first), "gi"))];
   return hits.length ? hits[hits.length - 1].index ?? -1 : -1;
 }
 

@@ -21,9 +21,9 @@ function cueParts(raw: string) {
 
 export function looksLikeSpeaker(raw: string) {
   const words = raw.trim().split(/\s+/).filter(Boolean);
-  if (!words.length || words.length > 3) return false;
+  if (!words.length || words.length > 4) return false;
   if (words.some((word) => /^(?:hook|reverse|insert|close-up|closeup|wide|medium|dolly|mirror|dawn|time-lapse|timelapse|super|caption|beat|int|ext|quick|two-shot)$/i.test(word))) return false;
-  return words.every((word) => /^[A-Z][A-Z'’-]*$/.test(word) || /^[A-Z][a-z'’-]+$/.test(word));
+  return words.every((word) => /^\p{Lu}[\p{Lu}'’-]*$/u.test(word) || /^\p{Lu}[\p{Ll}'’-]+$/u.test(word));
 }
 
 function speakerAt(before: string) {

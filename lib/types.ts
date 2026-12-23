@@ -111,6 +111,10 @@ export type Character = {
   // The customer asked for another age than the photo's, and maybe which one.
   photoAge?: "younger" | "older";
   photoYears?: number;
+  // The other age of this same person, whose picture is the face to copy when there is no photo.
+  drawFrom?: string;
+  // How the customer sees one of the two ages: "Gaby, age 20".
+  shownAs?: string;
   portraitFileName?: string;
   portraitPublicPath?: string;
   portraitRemoteUrl?: string;
@@ -396,6 +400,9 @@ export type Project = {
   castPrepared?: boolean;
   // The people the customer entered. The price and the script both follow it.
   mainPeople?: string[];
+  // Everyone drawn for them. Someone seen at two ages is here twice.
+  castNames?: string[];
+  twoAges?: { person: string; then: string; now: string }[];
   // Where the film goes. Asked before the payment, and copied to the order when it is paid.
   buyerEmail?: string;
   // Whop plans opened for this story's price, besides the standard one.
