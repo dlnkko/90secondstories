@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getAd, type AdKey } from "@/lib/ads";
 import { EXTRA_PERSON_USD, INCLUDED_PEOPLE, MAX_PEOPLE, PREVIEW_PEOPLE } from "@/lib/price";
+import { track } from "./pixel";
 import { HeroCast, Sales } from "./sales";
 import { nameList, Spinner } from "./spinner";
 
@@ -53,6 +54,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
   const [opening, setOpening] = useState("");
   const [story, setStory] = useState("");
   const [people, setPeople] = useState<Person[]>(() => (ad?.cast || [{ name: "" }]).map((person, index) => ({ about: "", photo: "", ...person, id: index + 1 })));
+  const [allowed, setAllowed] = useState(false);
   const [moment, setMoment] = useState("");
   const [forWhom, setForWhom] = useState("");
   const [message, setMessage] = useState("");
@@ -69,6 +71,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
   const [sending, setSending] = useState(false);
   const router = useRouter();
   const name = steps[step];
+  const hasPhotos = people.some((person) => person.photo);
   const finalFeeling = feeling === OTHER_FEELING ? ownFeeling.trim() : feeling;
 
   // A short first answer lives in the field it belongs to, so changing it in either place changes both.
@@ -122,6 +125,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
       if (bare) return `Add a photo of ${bare.name.trim()}, or describe them in a few words.`;
       const unknown = people.find((person) => person.name.trim() && !person.kind);
       if (unknown) return `Tell us if ${unknown.name.trim()} is a man, a woman, or a pet.`;
+      if (hasPhotos && !allowed) return "Tick the box to confirm you can use these photos.";
     }
     if (name === "feeling" && !feeling) return "Pick the one that fits best.";
     if (name === "feeling" && !finalFeeling) return "Tell us how it should feel.";
@@ -134,6 +138,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
     const issue = problem();
     if (issue) return setError(issue);
     if (name === "review") return send();
+    if (step === 0 && !editing) track("FirstAnswer", { ad: adKey || "home" }, true);
     go(editing && step < REVIEW ? REVIEW : step + 1);
     setEditing(false);
   }
@@ -182,11 +187,12 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
       if (person.age === "both") entry.twoAges = { then: Number(person.years), now: Number(person.endYears), photoIs: person.photoIs || "now" };
       return entry;
     });
+    if (photos && allowed) form.append("photoPermission", "yes");
     form.append("people", JSON.stringify(list));
     const response = await fetch("/api/stories", { method: "POST", body: form }).catch(() => null);
     const body = await response?.json().catch(() => null);
     if (response?.ok && body?.id) {
-      await charactersDrawn(body.id);
+      if (await charactersDrawn(body.id)) track("Lead", { ad: adKey || "home" });
       router.push(`/story/${body.id}`);
       return;
     }
@@ -355,6 +361,15 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
                 {people.length < INCLUDED_PEOPLE ? "Add someone else" : `Add someone else for $${EXTRA_PERSON_USD} more`}
               </button>
             )}
+            {hasPhotos && (
+              <div className="mt-6 rounded-xl bg-white p-4">
+                <label className="flex cursor-pointer items-start gap-3 text-lg leading-snug font-semibold">
+                  <input type="checkbox" checked={allowed} onChange={(event) => { setError(""); setAllowed(event.target.checked); }} className="mt-0.5 size-6 shrink-0 accent-pine" />
+                  I have permission to use these photos. If they show a child, I&apos;m their parent or guardian, or I have their permission.
+                </label>
+                <a href="/privacy" target="_blank" className="mt-2 ml-9 inline-flex min-h-11 items-center font-semibold underline underline-offset-4">How we use your photos</a>
+              </div>
+            )}
           </>
         )}
 
@@ -472,6 +487,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
         {name === "review" && (
           <p role="status" className="mt-6 text-lg">
             {sending ? `We're drawing ${nameList(cast.slice(0, PREVIEW_PEOPLE).map((person) => person.name.trim()))}. It usually takes under a minute.` : "Seeing your characters is free. You only pay if you want the film."}
+            {!sending && <> Your story and photos go to the AI services that draw them. <a href="/privacy" target="_blank" className="font-semibold underline underline-offset-4">Privacy and cookies</a></>}
           </p>
         )}
         <button type="submit" disabled={sending} aria-busy={sending} className={`${primary} mt-8 flex w-full items-center justify-center gap-3`}>
@@ -488,6 +504,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
 }
 
 // The customer waits here, on the summary, and lands on finished characters. After four minutes the story page takes over.
+// True when the characters are there to be seen.
 async function charactersDrawn(id: string) {
   for (const end = Date.now() + 4 * 60_000; Date.now() < end; ) {
     await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -501,8 +518,9 @@ async function charactersDrawn(id: string) {
       return picture.decode().catch(() => undefined);
     });
     await Promise.race([Promise.all(pictures), new Promise((resolve) => setTimeout(resolve, 8000))]);
-    return;
+    return body.status === "preview";
   }
+  return false;
 }
 
 function kindOf(person: Person) {

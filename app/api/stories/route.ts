@@ -21,6 +21,7 @@ export async function POST(request: Request) {
       text: String(form.get("story") || ""),
       style: form.get("style") === "claymation" ? "claymation" : "pixar",
       people: readPeople(form.get("people")),
+      photoPermission: form.get("photoPermission") === "yes",
       photos: await Promise.all(
         files.map(async (file, index) => ({
           name: names[index] || "",

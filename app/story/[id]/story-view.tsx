@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { trackPayment, trackPurchase } from "@/app/pixel";
 import { nameList, Spinner } from "@/app/spinner";
 import type { publicStory } from "@/lib/stories";
 
@@ -27,6 +28,12 @@ export function StoryView({ initial, returned = false }: { initial: Story; retur
     }, unpaid ? 3000 : 8000);
     return () => clearInterval(timer);
   }, [waiting, initial.id, unpaid]);
+
+  // Only once Whop has confirmed the payment, not just because they came back.
+  const paid = returned && !unpaid;
+  useEffect(() => {
+    if (paid) trackPurchase(initial.id, initial.price);
+  }, [paid, initial.id, initial.price]);
 
   useEffect(() => {
     if (!confirming) return;
@@ -139,6 +146,7 @@ function Preview({ story }: { story: Story }) {
     confirm.current?.close();
     setBusy(true);
     setError("");
+    trackPayment("InitiateCheckout", story.price);
     const response = await fetch(`/api/stories/${story.id}/checkout`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -44,7 +44,7 @@ const PHOTO_EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": "
 export class StoryInputError extends Error {}
 
 // Saves the story, its main people and their photos. Only the preview pictures are made now. The script waits for the payment.
-export async function createStory(input: { text: string; style: StoryStyle; photos: StoryPhoto[]; people?: StoryPerson[] }) {
+export async function createStory(input: { text: string; style: StoryStyle; photos: StoryPhoto[]; people?: StoryPerson[]; photoPermission?: boolean }) {
   const text = input.text.trim();
   if (text.length < 40) throw new StoryInputError("Tell us a little more about what happened.");
   if (text.length > 12_000) throw new StoryInputError("That story is too long.");
@@ -69,6 +69,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
   // The script names the film after the payment. Until then the page says "Meet your cast".
   project.title = "";
   project.mainPeople = people.map((person) => person.name);
+  if (input.photos.length && input.photoPermission) project.photoPermissionAt = new Date().toISOString();
   const slots: string[] = [];
   for (const photo of input.photos) {
     const slot = emptySlot("character");

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>90 Second Stories</title>
+<script src="/pixel.js"></script>
+<script>
+// A story's page is a private link, and Meta receives the address of the page that sends an event. So those events are sent from here.
+var query = new URLSearchParams(location.search);
+var name = query.get('event');
+if (name === 'InitiateCheckout' || name === 'Purchase') fbq('track', name, { value: Number(query.get('value')), currency: 'USD' });
+</script>
+</head>
+<body></body>
+</html>

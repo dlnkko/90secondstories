@@ -402,6 +402,8 @@ export type Project = {
   castPrepared?: boolean;
   // The people the customer entered. The price and the script both follow it.
   mainPeople?: string[];
+  // When the customer ticked that they can use the photos they sent.
+  photoPermissionAt?: string;
   // Everyone drawn for them. Someone seen at two ages is here twice.
   castNames?: string[];
   twoAges?: { person: string; then: string; now: string }[];

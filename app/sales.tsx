@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { askAboutCookies } from "./pixel";
+
 const SCENES = [
   { text: "Maya was hauling home too many groceries.", image: "/samples/scene-1.webp", alt: "A clay woman sets down heavy grocery bags on the sidewalk while someone watches from his door" },
   { text: "The neighbor she'd never spoken to ran out to help.", image: "/samples/scene-2.webp", alt: "The neighbor takes half of the bags and they look at each other on the front steps" },
@@ -206,6 +209,10 @@ export function Sales({ onStart }: { onStart: () => void }) {
             <h2 className="font-display text-[2.5rem] leading-[1.03] text-balance md:text-5xl lg:text-7xl">Somebody in your family tells it better every year.</h2>
             <p className="mt-5 text-xl">Get it on film while they&apos;re still telling it.</p>
             {start("mt-8 w-full sm:w-auto")}
+            <p className="mt-6 flex flex-wrap gap-x-6">
+              <Link href="/privacy" className="flex min-h-11 items-center font-semibold underline underline-offset-4">Privacy and cookies</Link>
+              <button type="button" onClick={askAboutCookies} className="min-h-11 font-semibold underline underline-offset-4">Cookie settings</button>
+            </p>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/samples/scene-4.webp" alt="" loading="lazy" className="hidden aspect-[9/13] w-full rounded-2xl object-cover md:block" />
