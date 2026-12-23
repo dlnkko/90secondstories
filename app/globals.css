@@ -14,5 +14,7 @@
 }
 
 :root { color-scheme: light; }
+html { -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 body { background: var(--color-paper); color: var(--color-ink); }
 :focus-visible { outline: 3px solid var(--focus, var(--color-ink)); outline-offset: 2px; }

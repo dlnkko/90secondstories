@@ -204,11 +204,18 @@ export function Funnel() {
       <main>
         <section className="bg-pine text-white [--focus:#fff] lg:grid lg:min-h-dvh lg:grid-cols-[1.25fr_1fr]">
           <div className="lg:order-last"><SampleFilm /></div>
-          <form ref={heroForm} onSubmit={submit} noValidate className="px-5 pt-6 pb-12 md:px-12 lg:flex lg:flex-col lg:justify-center lg:py-10 xl:pl-[max(3rem,calc(50vw-40rem))]">
-            <p className="hidden text-lg font-bold lg:mb-8 lg:block">90 Second Stories</p>
-            <h1 className="font-display text-[2.6rem] leading-[1.02] text-balance md:text-6xl xl:text-[4.5rem]">The best stories of your life were never filmed.</h1>
-            <p className="mt-4 text-lg md:text-xl">Tell us one. We&apos;ll make it a 90-second animated film.</p>
-            <div className="mt-6 rounded-2xl bg-white p-2 text-ink [--focus:var(--color-marigold)]">
+          <form ref={heroForm} onSubmit={submit} noValidate className="px-5 pt-6 pb-12 md:px-12 lg:flex lg:flex-col lg:justify-center lg:py-8 xl:pl-[max(3rem,calc(50vw-40rem))]">
+            <div className="hidden items-center justify-between gap-6 lg:mb-auto lg:flex">
+              <p className="font-display text-xl">90 Second Stories</p>
+              <nav aria-label="On this page" className="flex gap-1">
+                {[["#how", "How it works"], ["#price", "Price"], ["#questions", "Questions"]].map(([href, label]) => (
+                  <a key={href} href={href} className="flex min-h-11 items-center rounded-lg px-3 font-semibold underline-offset-4 hover:underline">{label}</a>
+                ))}
+              </nav>
+            </div>
+            <h1 className="font-display text-[2.4rem] leading-[1.02] text-balance sm:text-5xl lg:mt-6 lg:text-[clamp(2.75rem,min(4.6vw,7.6vh),4.5rem)]">The best stories of your life were never filmed.</h1>
+            <p className="mt-3 text-lg md:text-xl">Tell us one. We&apos;ll make it a 90-second animated film.</p>
+            <div className="mt-5 rounded-2xl bg-white p-2 text-ink [--focus:var(--color-marigold)]">
               <label htmlFor="story" className="block px-3 pt-2 text-lg font-bold">What happened?</label>
               <textarea
                 id="story"
@@ -223,19 +230,26 @@ export function Funnel() {
               {error && <p role="alert" className="px-3 pb-2 font-semibold text-alarm">{error}</p>}
               <div className="mt-1 flex flex-wrap items-center gap-2 [--focus:var(--color-ink)]">
                 {!story && STARTERS.map((starter) => (
-                  <button key={starter.label} type="button" onClick={() => start(starter.text)} className="min-h-11 flex-1 rounded-xl bg-paper px-3 font-semibold whitespace-nowrap hover:bg-marigold sm:flex-none">
+                  <button key={starter.label} type="button" onClick={() => start(starter.text)} className="min-h-11 flex-1 rounded-xl bg-paper px-2 font-semibold whitespace-nowrap hover:bg-marigold sm:px-3">
                     {starter.label}
                   </button>
                 ))}
-                <button type="submit" className={`${primary} w-full sm:ml-auto sm:w-auto`}>{editing ? "Save my story" : "Start my film"}</button>
+                <button type="submit" className={`${primary} w-full`}>{editing ? "Save my story" : "Start my film"}</button>
               </div>
             </div>
-            <p className="mt-4 text-lg">Your characters are free to see. The film is $39, once. Ready in under 30 minutes, with your money back if you don&apos;t like it.</p>
+            <ul className="mt-5 grid gap-x-6 gap-y-2 text-lg sm:grid-cols-2 lg:mb-auto">
+              {["See your characters free", "$39, one payment", "Ready in under 30 minutes", "Money back if you don't like it"].map((item) => (
+                <li key={item} className="flex items-center gap-3">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0 fill-none stroke-marigold stroke-[3.5]"><path d="M4 13l5 5L20 6" /></svg>
+                  {item}
+                </li>
+              ))}
+            </ul>
           </form>
         </section>
         <Sales onStart={toStory} />
         {pastForm && (
-          <div className="fixed inset-x-0 bottom-0 border-t border-line bg-white">
+          <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-white">
             <div className="mx-auto flex max-w-[80rem] items-center justify-between gap-4 px-5 py-3 md:px-12">
               <p className="leading-snug"><strong>$39, once.</strong> Money back if you don&apos;t like it.</p>
               <button type="button" onClick={toStory} className="min-h-12 shrink-0 rounded-xl bg-marigold px-5 font-bold text-ink hover:bg-marigold-dark">Start my film</button>
@@ -362,7 +376,7 @@ export function Funnel() {
                 <label key={item.id} className={`${choice} overflow-hidden`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={item.image} alt="" className="aspect-square w-full object-cover" />
-                  <span className="flex items-start gap-3 p-3 md:p-4">
+                  <span className="flex flex-col items-start gap-2 p-3 sm:flex-row sm:gap-3 md:p-4">
                     <input type="radio" name="style" value={item.id} checked={style === item.id} onChange={() => setStyle(item.id)} className="mt-1 size-5 shrink-0 accent-pine outline-none" />
                     <span>
                       <span className="block text-lg leading-snug font-semibold">{item.label}</span>
@@ -386,9 +400,9 @@ export function Funnel() {
                     <li key={person.id} className="flex items-center gap-3">
                       {person.photo && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={person.photo} alt="" className="size-12 rounded-xl object-cover" />
+                        <img src={person.photo} alt="" className="size-12 shrink-0 rounded-xl object-cover" />
                       )}
-                      <span><strong>{person.name.trim()}</strong>, {kindOf(person)}{aboutOf(person) && `, ${aboutOf(person)}`}{agesOf(person)}</span>
+                      <span className="min-w-0 wrap-anywhere"><strong>{person.name.trim()}</strong>, {kindOf(person)}{aboutOf(person) && `, ${aboutOf(person)}`}{agesOf(person)}</span>
                     </li>
                   ))}
                 </ul>

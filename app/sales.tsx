@@ -18,13 +18,13 @@ const DETAILS = [
 
 const STEPS = [
   { title: "Tell us what happened", text: "Write it the way you'd tell a friend, then answer a few short questions. Photos help, but you can skip them." },
-  { title: "Meet your characters, free", text: "We draw everyone in your story before you pay. If they don't feel right, you walk away and owe nothing." },
+  { title: "Meet your characters, free", text: "We draw your first three characters before you pay. If they don't feel right, you walk away and owe nothing." },
   { title: "Watch it in under 30 minutes", text: "Once you pay, we make the film and email it to you. You can close the page and get on with your day." },
 ];
 
 const QUESTIONS = [
   { q: "I'm not a good writer. Will that matter?", a: "No. A few plain sentences are enough. You bring what happened, and we turn it into scenes, dialogue and narration." },
-  { q: "Will the characters really look like my family?", a: "They'll be animated versions, so think of a good caricature rather than a photograph. A clear photo of each face gets closest. You see every character before you pay." },
+  { q: "Will the characters really look like my family?", a: "They'll be animated versions, so think of a good caricature rather than a photograph. A clear photo of each face gets closest. You see your first three characters before you pay." },
   { q: "What if I don't have photos?", a: "Describe the person instead: their age, hair, what they always wore. Plenty of the best stories happened when nobody had a camera out." },
   { q: "Is this a template with our names dropped in?", a: "No. The script, the characters and every scene are made for your story. Nobody else gets the same film." },
   { q: "Is my story big enough for a film?", a: "If your family still tells it, yes. A wrong turn, a bad first date or the day the dog came home all fit nicely in 90 seconds." },
@@ -33,9 +33,32 @@ const QUESTIONS = [
   { q: "Can I give it as a gift?", a: "Yes. You get a video file you can send, save or play at the party." },
 ];
 
+// Real drawings from our own app. The people in the photos are invented.
+const DRAWN = [
+  { image: "/samples/tom-3d.webp", alt: "Tom as a 3D animated boy in the same red t-shirt, without the cat", label: "Tom, in 3D" },
+  { image: "/samples/michifus-3d.webp", alt: "The gray tabby cat alone as a 3D animated character", label: "Michifus, in 3D" },
+  { image: "/samples/michifus-clay.webp", alt: "The same cat as a claymation puppet", label: "Michifus, in clay" },
+];
+const AGES = [
+  { image: "/samples/photo-gaby.webp", alt: "Photo of a smiling woman in her sixties with glasses", label: "Her photo" },
+  { image: "/samples/gaby-20.webp", alt: "The same woman drawn at 20, with dark hair", label: "Gaby at 20" },
+  { image: "/samples/gaby-today.webp", alt: "The same woman drawn at her age today", label: "Gaby today" },
+];
+
 const button = "min-h-14 rounded-xl bg-marigold px-8 text-lg font-bold text-ink hover:bg-marigold-dark";
-const h2 = "font-display text-[2.5rem] leading-[1.05] text-balance md:text-6xl";
+const h2 = "font-display text-[2.25rem] leading-[1.05] text-balance sm:text-[2.75rem] lg:text-6xl";
 const wide = "mx-auto max-w-[80rem] px-5 md:px-12";
+const band = "py-14 md:py-20 lg:py-24";
+
+function Picture({ image, alt, label, className = "" }: { image: string; alt: string; label: string; className?: string }) {
+  return (
+    <figure className={className}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={image} alt={alt} loading="lazy" className="aspect-square w-full rounded-2xl object-cover" />
+      <figcaption className="mt-2 leading-snug font-semibold md:text-lg">{label}</figcaption>
+    </figure>
+  );
+}
 
 export function SampleFilm() {
   const video = useRef<HTMLVideoElement>(null);
@@ -46,7 +69,7 @@ export function SampleFilm() {
   }, []);
 
   return (
-    <figure className="relative h-56 overflow-hidden sm:h-80 lg:h-full">
+    <figure className="relative h-[17rem] overflow-hidden sm:h-96 lg:h-full">
       <video
         ref={video}
         src="/samples/clay-neighbors.mp4"
@@ -58,7 +81,7 @@ export function SampleFilm() {
         aria-label="A clay man helps his neighbor carry her groceries, walks with her through a market, and they run down the street together"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        className="absolute inset-0 size-full object-cover object-[50%_14%] lg:object-center"
+        className="absolute inset-0 size-full object-cover object-[50%_18%] lg:object-center"
       />
       <p className="absolute top-3 left-3 rounded-lg bg-pine px-3 py-2 font-bold lg:hidden">90 Second Stories</p>
       <figcaption className="absolute bottom-3 left-3 rounded-lg bg-pine px-3 py-2 text-sm font-semibold lg:bottom-6 lg:left-6 lg:text-base">Sample claymation scene</figcaption>
@@ -66,7 +89,7 @@ export function SampleFilm() {
         type="button"
         onClick={() => (playing ? video.current?.pause() : video.current?.play())}
         aria-label={playing ? "Pause the sample" : "Play the sample"}
-        className="absolute right-3 bottom-3 grid size-11 place-items-center rounded-full bg-pine lg:right-6 lg:bottom-6"
+        className="absolute right-3 bottom-3 grid size-12 place-items-center rounded-full bg-pine lg:right-6 lg:bottom-6"
       >
         <svg viewBox="0 0 24 24" className="size-5 fill-current" aria-hidden="true">
           <path d={playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4l13 8-13 8z"} />
@@ -83,15 +106,42 @@ export function Sales({ onStart }: { onStart: () => void }) {
 
   return (
     <>
+      <section className={`${wide} ${band}`}>
+        <h2 className={`${h2} max-w-3xl`}><span className="block">Your photo goes in.</span> <span className="block">A character comes out.</span></h2>
+        <div className="mt-8 grid gap-4 md:mt-12 lg:grid-cols-[1fr_1.35fr] lg:gap-6">
+          <figure className="relative overflow-hidden rounded-2xl">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/samples/photo-tom.webp" alt="Photo of a smiling boy in a red t-shirt holding a gray tabby cat" loading="lazy" className="aspect-[4/3] w-full object-cover object-top lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" />
+            <figcaption className="absolute bottom-3 left-3 rounded-lg bg-white px-3 py-2 font-semibold">One photo of Tom and his cat</figcaption>
+          </figure>
+          <div className="flex flex-col justify-between gap-6 rounded-2xl bg-white p-4 md:p-8">
+            <div className="grid grid-cols-3 gap-3 md:gap-5">
+              {DRAWN.map((item) => <Picture key={item.label} {...item} />)}
+            </div>
+            <p className="text-lg md:text-xl">Tell us who&apos;s who, and we draw only them. Choose 3D animation or claymation for the whole film.</p>
+          </div>
+        </div>
+        <div className="mt-4 grid items-center gap-6 rounded-2xl bg-pine p-4 text-white md:p-8 lg:mt-6 lg:grid-cols-[1fr_1.35fr] lg:gap-12">
+          <div className="order-last lg:order-none">
+            <h3 className="font-display text-3xl leading-tight text-balance lg:text-4xl">Young then, older now, always her.</h3>
+            <p className="mt-3 text-lg">Did the story start fifty years ago? One photo is enough to show someone at both ages in the same film.</p>
+          </div>
+          <div className="grid grid-cols-3 gap-3 md:gap-5">
+            {AGES.map((item) => <Picture key={item.label} {...item} />)}
+          </div>
+        </div>
+        <p className="mt-4 text-muted">Sample photos of invented people, drawn by our app.</p>
+      </section>
+
       {/* One story, sentence by sentence, above the scene it became. */}
-      <section className="py-16 md:py-28">
+      <section className="overflow-hidden bg-white py-14 md:py-20 lg:pt-24 lg:pb-32">
         <div className={wide}>
           <h2 className={`${h2} max-w-3xl`}>You write the sentence. We film the scene.</h2>
         </div>
-        <ol className="mx-auto mt-10 flex max-w-[80rem] snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-4 md:mt-16 md:grid md:grid-cols-4 md:gap-6 md:overflow-visible md:px-12">
+        <ol className="mx-auto mt-6 flex max-w-[80rem] snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-4 md:mt-10 md:grid md:grid-cols-4 md:gap-6 md:overflow-visible md:px-12">
           {SCENES.map((scene) => (
-            <li key={scene.image} className="flex w-[70vw] max-w-72 shrink-0 snap-start flex-col md:w-auto md:max-w-none md:even:translate-y-12">
-              <p className="flex min-h-21 items-end text-xl leading-snug font-semibold md:min-h-32 lg:text-2xl lg:leading-snug">{scene.text}</p>
+            <li key={scene.image} className="flex w-[70vw] max-w-72 shrink-0 snap-start flex-col md:w-auto md:max-w-none lg:even:translate-y-10">
+              <p className="flex min-h-21 items-end text-xl leading-snug font-semibold md:min-h-28 md:text-lg md:leading-snug lg:min-h-32 lg:text-2xl lg:leading-snug">{scene.text}</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={scene.image} alt={scene.alt} loading="lazy" className="mt-4 aspect-[9/14] w-full rounded-2xl object-cover" />
             </li>
@@ -99,40 +149,27 @@ export function Sales({ onStart }: { onStart: () => void }) {
         </ol>
       </section>
 
-      <section className="bg-marigold md:mt-8">
-        <div className={`${wide} py-16 md:py-28`}>
+      <section className="bg-marigold">
+        <div className={`${wide} ${band}`}>
           <h2 className={`${h2} max-w-4xl`}>Nobody else could order this film.</h2>
-          <dl className="mt-10 md:mt-16">
+          <dl className="mt-8 grid gap-4 sm:grid-cols-2 md:mt-12 lg:gap-6">
             {DETAILS.map((item) => (
-              <div key={item.give} className="grid gap-x-12 gap-y-2 border-t-2 border-ink py-6 md:grid-cols-[1fr_1.5fr] md:py-8">
-                <dt className="text-lg md:text-xl">{item.give}</dt>
-                <dd className="font-display text-2xl leading-tight text-balance md:text-4xl md:leading-tight">{item.get}</dd>
+              <div key={item.give} className="rounded-2xl bg-white p-5 md:p-8">
+                <dt className="text-lg text-muted">{item.give}</dt>
+                <dd className="mt-2 font-display text-2xl leading-tight text-balance lg:text-3xl lg:leading-tight">{item.get}</dd>
               </div>
             ))}
           </dl>
         </div>
       </section>
 
-      <section aria-label="Two looks" className="grid grid-cols-2">
-        {[
-          { label: "3D animated", image: "/samples/3d-girl.webp", alt: "A 3D animated girl in a yellow sweater holding a red balloon", at: "object-top" },
-          { label: "Claymation", image: "/samples/clay-man.webp", alt: "A claymation craftsman in a leather apron", at: "object-top" },
-        ].map((look) => (
-          <figure key={look.label}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={look.image} alt={look.alt} loading="lazy" className={`aspect-[3/4] w-full object-cover md:aspect-square ${look.at}`} />
-            <figcaption className="bg-pine px-5 py-4 font-display text-xl text-white md:px-12 md:py-6 md:text-4xl">{look.label}</figcaption>
-          </figure>
-        ))}
-      </section>
-
-      <section className={`${wide} py-16 md:py-28`}>
+      <section id="how" className={`${wide} ${band} scroll-mt-4`}>
         <h2 className={`${h2} max-w-4xl`}>See your characters before you pay.</h2>
-        <ol className="mt-10 grid gap-10 md:mt-16 md:grid-cols-3 md:gap-12">
+        <ol className="mt-8 grid gap-8 md:mt-12 md:grid-cols-3 md:gap-10">
           {STEPS.map((step, index) => (
-            <li key={step.title}>
-              <span aria-hidden="true" className="grid size-16 place-items-center rounded-full bg-pine font-display text-3xl text-marigold">{index + 1}</span>
-              <h3 className="mt-5 text-2xl font-bold">{step.title}</h3>
+            <li key={step.title} className="grid grid-cols-[3.5rem_1fr] gap-x-4 md:block">
+              <span aria-hidden="true" className="row-span-2 grid size-14 place-items-center rounded-full bg-pine font-display text-2xl text-marigold">{index + 1}</span>
+              <h3 className="text-xl leading-snug font-bold md:mt-5 md:text-2xl">{step.title}</h3>
               <p className="mt-2 text-lg">{step.text}</p>
             </li>
           ))}
@@ -140,15 +177,15 @@ export function Sales({ onStart }: { onStart: () => void }) {
       </section>
 
       {/* The offer is a cinema ticket: one payment, one film. */}
-      <section className="bg-pine [--focus:#fff]">
-        <div className="mx-auto max-w-[72rem] px-5 py-16 md:px-12 md:py-28">
+      <section id="price" className="bg-pine [--focus:#fff]">
+        <div className={`mx-auto max-w-[72rem] px-5 md:px-12 ${band}`}>
           <div className="relative grid rounded-3xl bg-white [--focus:var(--color-ink)] lg:grid-cols-[22rem_1fr]">
-            <div className="p-7 md:p-12">
+            <div className="p-6 md:p-12">
               <p className="text-xl font-bold">One film, one payment</p>
-              <p className="mt-3 font-display text-[7rem] leading-none md:text-[9rem]">$39</p>
+              <p className="mt-3 font-display text-[6rem] leading-none sm:text-[7rem] lg:text-[8rem]">$39</p>
               <p className="mt-4 text-lg">No subscription. No account.</p>
             </div>
-            <div className="relative border-t-4 border-dotted border-pine p-7 md:p-12 lg:border-t-0 lg:border-l-4">
+            <div className="relative border-t-4 border-dotted border-pine p-6 md:p-12 lg:border-t-0 lg:border-l-4">
               <span aria-hidden="true" className="absolute -top-5 -left-5 size-9 rounded-full bg-pine lg:-left-[1.25rem]" />
               <span aria-hidden="true" className="absolute -top-5 -right-5 size-9 rounded-full bg-pine lg:top-auto lg:right-auto lg:-bottom-5 lg:-left-[1.25rem]" />
               <ul className="space-y-3 text-lg md:text-xl">
@@ -167,7 +204,7 @@ export function Sales({ onStart }: { onStart: () => void }) {
         </div>
       </section>
 
-      <section className={`${wide} grid gap-8 py-16 md:py-28 lg:grid-cols-[1fr_1.7fr] lg:gap-16`}>
+      <section id="questions" className={`${wide} ${band} grid gap-8 lg:grid-cols-[1fr_1.7fr] lg:gap-16`}>
         <h2 className={h2}>You might be wondering</h2>
         <div>
           {QUESTIONS.map((item) => (
@@ -183,9 +220,9 @@ export function Sales({ onStart }: { onStart: () => void }) {
       </section>
 
       <section className="bg-pine text-white [--focus:#fff]">
-        <div className={`${wide} grid items-center gap-10 pt-16 pb-36 md:grid-cols-[1.6fr_1fr] md:gap-16 md:pt-24 md:pb-40`}>
+        <div className={`${wide} grid items-center gap-10 pt-14 pb-36 md:grid-cols-[1.6fr_1fr] md:gap-16 md:pt-20 md:pb-36`}>
           <div>
-            <h2 className="font-display text-[2.75rem] leading-[1.03] text-balance md:text-7xl">Somebody in your family tells it better every year.</h2>
+            <h2 className="font-display text-[2.5rem] leading-[1.03] text-balance md:text-5xl lg:text-7xl">Somebody in your family tells it better every year.</h2>
             <p className="mt-5 text-xl">Get it on film while they&apos;re still telling it.</p>
             {start("mt-8 w-full sm:w-auto")}
           </div>
