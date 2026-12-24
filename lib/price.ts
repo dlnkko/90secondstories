@@ -8,12 +8,10 @@ export const MAX_PEOPLE = 10;
 export const PREVIEW_PEOPLE = 3;
 
 // What someone saves if they opened the payment page and left. A standard film goes from $39 to $29.
-export const OFFER_OFF_USD = 10;
+export const OFFER_PERCENT = 25;
 
-export const offerPrice = (regular: number) => regular - OFFER_OFF_USD;
-
-// Rounded down, so we never announce more than they save.
-export const percentOff = (price: number, regular: number) => Math.floor((1 - price / regular) * 100);
+// Whole dollars, rounded down, so nobody saves less than we announce.
+export const offerPrice = (regular: number) => Math.floor((regular * (100 - OFFER_PERCENT)) / 100);
 
 export function filmPrice(people = 0) {
   return FILM_USD + Math.max(0, Math.min(people, MAX_PEOPLE) - INCLUDED_PEOPLE) * EXTRA_PERSON_USD;

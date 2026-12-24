@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { trackPayment, trackPurchase } from "@/app/pixel";
 import { nameList, Spinner } from "@/app/spinner";
-import { percentOff } from "@/lib/price";
+import { OFFER_PERCENT } from "@/lib/price";
 import { CONTACT } from "@/lib/site";
 import type { publicStory } from "@/lib/stories";
 
@@ -171,7 +171,7 @@ function Preview({ story }: { story: Story }) {
       {later.length > 0 && <p className="mb-8 text-lg">We&apos;ll draw {nameList(later)} once you order. They&apos;ll be in your film too.</p>}
       {story.price < story.regularPrice && (
         <p className="mb-8 rounded-xl bg-white p-4 text-lg">
-          <strong>{percentOff(story.price, story.regularPrice)}% off your film: US${story.price}</strong> instead of <s>US${story.regularPrice}</s>
+          <strong>{OFFER_PERCENT}% off your film: US${story.price}</strong> instead of <s>US${story.regularPrice}</s>
         </p>
       )}
       <form
@@ -187,8 +187,16 @@ function Preview({ story }: { story: Story }) {
             Don&apos;t email me an offer if I don&apos;t finish my order
           </label>
         )}
-        <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>
-          {busy ? "Opening checkout…" : "Bring my story to life!"}
+        <button type="submit" disabled={busy} className={`${button} mt-4 flex w-full items-center justify-center gap-4`}>
+          {busy ? "Opening checkout…" : (
+            <>
+              Bring my story to life!
+              <span className="border-l-2 border-ink/30 pl-4 whitespace-nowrap">
+                {story.price < story.regularPrice && <><s className="text-base font-normal">${story.regularPrice}</s> </>}
+                ${story.price}
+              </span>
+            </>
+          )}
         </button>
         {error && <p role="alert" className="mt-4 font-semibold text-alarm">{error}</p>}
         <p className="mt-4">By paying, you accept our <a href="/terms" target="_blank" className="font-semibold underline underline-offset-4">terms</a> and ask us to start making your film right away.</p>

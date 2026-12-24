@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { percentOff } from "./price";
+import { OFFER_PERCENT } from "./price";
 import { CANONICAL_ORIGIN, CONTACT, OWNER_NAME } from "./site";
 
 // The address in lower case, or nothing when it can't be one.
@@ -31,7 +31,7 @@ async function send(to: string, subject: string, text: string, html: string, key
 // Once, to someone who opened the payment page and didn't pay. The button goes straight to the payment page for their own story.
 export async function sendOffer(to: string, storyId: string, price: number, regular: number) {
   const page = `${CANONICAL_ORIGIN}/story/${storyId}`;
-  const off = `${percentOff(price, regular)}% off`;
+  const off = `${OFFER_PERCENT}% off`;
   return send(
     to,
     `${off}: your film for $${price}`,

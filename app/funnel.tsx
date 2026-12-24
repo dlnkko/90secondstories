@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { getAd, type AdKey } from "@/lib/ads";
-import { EXTRA_PERSON_USD, INCLUDED_PEOPLE, MAX_PEOPLE, PREVIEW_PEOPLE } from "@/lib/price";
+import { EXTRA_PERSON_USD, FILM_USD, INCLUDED_PEOPLE, MAX_PEOPLE, PREVIEW_PEOPLE } from "@/lib/price";
 import { track } from "./pixel";
 import { HeroCast, Sales } from "./sales";
 import { nameList, Spinner } from "./spinner";
@@ -264,7 +264,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
               </nav>
             </div>
             <h1 className="font-display text-[2.4rem] leading-[1.02] text-balance sm:text-5xl lg:mt-6 lg:text-[clamp(2.75rem,min(4.6vw,7.6vh),4.5rem)]">The best stories of your life were never filmed.</h1>
-            <p className="mt-3 text-lg md:text-xl">Tell us one. We&apos;ll make it a 90-second animated film.</p>
+            <p className="mt-3 text-lg md:text-xl">Tell us one. We&apos;ll make it a 90-second animated film. <strong className="whitespace-nowrap text-marigold">From ${FILM_USD}.</strong></p>
             <div className="mt-5 rounded-2xl bg-white p-2 text-ink [--focus:var(--color-marigold)]">
               <label htmlFor="story" className="block px-3 pt-2 text-lg font-bold">What happened?</label>
               <textarea
@@ -288,7 +288,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
               </div>
             </div>
             <ul className="mt-5 grid gap-x-6 gap-y-2 text-lg sm:grid-cols-2 lg:mb-auto">
-              {["See your characters free", "From $39, one payment", "Ready in under 30 minutes", "Money back if you don't like it"].map((item) => (
+              {["See your characters free", "One payment, no subscription", "Ready in under 30 minutes", "Money back if you don't like it"].map((item) => (
                 <li key={item} className="flex items-center gap-3">
                   <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0 fill-none stroke-marigold stroke-[3.5]"><path d="M4 13l5 5L20 6" /></svg>
                   {item}
@@ -335,6 +335,10 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
           <>
             {title(ad.ask)}
             <p className="mt-3 text-lg">{ad.promise}</p>
+            <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-lg">
+              <strong className="rounded-lg bg-pine px-3 py-1 whitespace-nowrap text-marigold">From ${FILM_USD}</strong>
+              See your characters free
+            </p>
             <label htmlFor="opening" className="mt-6 block text-lg font-semibold">Your answer</label>
             {ad.into ? (
               <input id="opening" value={firstAnswer} maxLength={ad.into === "person" ? 60 : 120} autoComplete="off" onChange={(event) => answerFirst(event.target.value)} placeholder={ad.placeholder} className={`${field} mt-2`} />
@@ -551,7 +555,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
               </Link>
             )}
             {/* Room for the cookie question, which covers the bottom of the screen. */}
-            <p className="mt-6 pb-32">Seeing your characters is free. Films start at $39, and you get your money back if you don&apos;t like yours. <a href="/privacy" target="_blank" className="font-semibold underline underline-offset-4">Privacy and cookies</a> · <a href="/terms" target="_blank" className="font-semibold underline underline-offset-4">Terms</a></p>
+            <p className="mt-6 pb-32">You get your money back if you don&apos;t like your film. <a href="/privacy" target="_blank" className="font-semibold underline underline-offset-4">Privacy and cookies</a> · <a href="/terms" target="_blank" className="font-semibold underline underline-offset-4">Terms</a></p>
           </>
         )}
       </form>

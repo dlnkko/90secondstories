@@ -5,7 +5,7 @@ import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { dueOffers, getOffer, saveCheckout, sendDueOffer } from "../lib/checkouts";
 import { recordPayment } from "../lib/orders";
-import { filmPrice, offerPrice, percentOff } from "../lib/price";
+import { filmPrice, offerPrice } from "../lib/price";
 import { getProject, normalizeProject } from "../lib/store";
 import { publicStory } from "../lib/stories";
 import type { Project } from "../lib/types";
@@ -41,10 +41,11 @@ beforeEach(() => {
   }) as typeof fetch;
 });
 
-test("a standard film goes from $39 to $29, announced as 25% off", () => {
-  assert.equal(offerPrice(filmPrice(1)), 29);
-  assert.equal(percentOff(29, 39), 25);
-  assert.equal(offerPrice(filmPrice(7)), 34);
+test("the offer is 25% off every price, never less than announced", () => {
+  const prices = [6, 7, 8, 9, 10].map((people) => filmPrice(people));
+  assert.deepEqual(prices, [39, 44, 49, 54, 59]);
+  assert.deepEqual(prices.map(offerPrice), [29, 33, 36, 40, 44]);
+  assert.ok(prices.every((price) => offerPrice(price) <= price * 0.75));
 });
 
 test("someone who left the payment page gets one offer for their own story, 30 minutes later", async () => {
