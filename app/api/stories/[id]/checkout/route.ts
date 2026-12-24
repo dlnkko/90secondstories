@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { getOffer, openCheckout, saveCheckout } from "@/lib/checkouts";
 import { readEmail } from "@/lib/email";
+import { nowIso } from "@/lib/ids";
 import { getOrder } from "@/lib/orders";
 import { filmPrice } from "@/lib/price";
-import { getProject, saveProject } from "@/lib/store";
+import { getProject } from "@/lib/store";
 import { isStoryId } from "@/lib/story-id";
 import { previewReady } from "@/lib/stories";
-import { storyCheckout } from "@/lib/whop";
 
 export const runtime = "nodejs";
 
@@ -15,14 +16,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!project) return NextResponse.json({ error: "Story not found." }, { status: 404 });
   if (await getOrder(id)) return NextResponse.json({ error: "This story is already paid." }, { status: 409 });
   if (!previewReady(project)) return NextResponse.json({ error: "Your preview isn't ready yet." }, { status: 409 });
-  const email = readEmail(((await request.json().catch(() => ({}))) as { email?: unknown }).email);
+  const answers = (await request.json().catch(() => ({}))) as { email?: unknown; noOffers?: unknown };
+  const email = readEmail(answers.email);
   if (!email) return NextResponse.json({ error: "Enter a valid email address." }, { status: 422 });
   try {
-    const { url, planId } = await storyCheckout(id, filmPrice(project.mainPeople?.length));
-    // Saved before the customer pays, so the webhook knows this plan is the right one and where the film goes.
-    if (!project.checkoutPlanIds?.includes(planId)) project.checkoutPlanIds = [...(project.checkoutPlanIds || []), planId];
+    const price = (await getOffer(id)) || filmPrice(project.mainPeople?.length);
+    // Saved before the customer pays, so the webhook knows where the film goes.
     project.buyerEmail = email;
-    await saveProject(project);
+    const url = await openCheckout(project, price);
+    // Remembered so they can get an offer if they don't pay. It must never stop them from paying.
+    await saveCheckout(id, { email, opened_at: nowIso(), ...(answers.noOffers === true ? { stopped_at: nowIso() } : {}) }).catch((error) =>
+      console.error("checkout not remembered", id, error instanceof Error ? error.message : error),
+    );
     return NextResponse.json({ url });
   } catch (error) {
     console.error("checkout", id, error instanceof Error ? error.message : error);

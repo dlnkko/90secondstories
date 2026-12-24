@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { getOffer } from "@/lib/checkouts";
 import { getOrder } from "@/lib/orders";
 import { getProject } from "@/lib/store";
 import { publicStory } from "@/lib/stories";
@@ -13,5 +14,5 @@ export default async function StoryPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const project = isStoryId(id) ? await getProject(id) : null;
   if (!project) notFound();
-  return <StoryView initial={publicStory(project, await getOrder(id))} />;
+  return <StoryView initial={publicStory(project, ...(await Promise.all([getOrder(id), getOffer(id)])))} />;
 }

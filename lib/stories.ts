@@ -1,5 +1,6 @@
 import { runAgent } from "./agent";
 import { storeGeneratedFile } from "./assets";
+import { dueOffers, sendDueOffer } from "./checkouts";
 import { alertOwner, sendStoryReady, sendStoryStarted } from "./email";
 import { nowIso } from "./ids";
 import { IMAGE_TOO_SMALL, imagePixelCount, MIN_IMAGE_PIXELS } from "./images";
@@ -334,14 +335,22 @@ async function advanceOnce(storyId: string) {
 
 // Everything unfinished: previews being prepared, films being made, emails to send.
 export async function advanceOpenWork() {
-  const [orders, plans] = await Promise.all([openOrders(), planningProjectIds()]);
+  // An offer is a courtesy, so a problem with them never holds a film.
+  const noOffers = (error: unknown) => (console.error("offers failed", error instanceof Error ? error.message : error), []);
+  const [orders, plans, offers] = await Promise.all([openOrders(), planningProjectIds(), dueOffers().catch(noOffers)]);
   const work = () =>
-    Promise.allSettled([...orders.map((order) => advanceOrder(order.story_id)), ...plans.map((id) => planStory(id))]);
-  return { count: orders.length + plans.length, work };
+    Promise.allSettled([
+      ...orders.map((order) => advanceOrder(order.story_id)),
+      ...plans.map((id) => planStory(id)),
+      ...offers.map((offer) => sendDueOffer(offer).catch(noOffers)),
+    ]);
+  return { count: orders.length + plans.length + offers.length, work };
 }
 
 // Only what the customer may see. The script, the prompts and the provider links stay on the server.
-export function publicStory(project: Project, order: Order | null) {
+// offer is the lower price we emailed them, if we did.
+export function publicStory(project: Project, order: Order | null, offer: number | null = null) {
+  const regularPrice = filmPrice(project.mainPeople?.length);
   const ready = Boolean(projectDeliveredSrc(project));
   const status = !order
     ? project.taskError && !project.planStage
@@ -359,7 +368,8 @@ export function publicStory(project: Project, order: Order | null) {
     title: project.title,
     aspectRatio: project.aspectRatio,
     status,
-    price: filmPrice(project.mainPeople?.length),
+    price: offer || regularPrice,
+    regularPrice,
     characters: leadCharacters(project).map((character) => ({
       name: character.shownAs || character.name,
       image: character.portraitPublicPath || character.portraitRemoteUrl || "",

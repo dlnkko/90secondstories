@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { getOffer } from "@/lib/checkouts";
 import { getOrder } from "@/lib/orders";
 import { getProject } from "@/lib/store";
 import { publicStory } from "@/lib/stories";
@@ -18,5 +19,5 @@ export default async function ThanksPage({ params, searchParams }: { params: Pro
   const project = isStoryId(id) ? await getProject(id) : null;
   if (!project) notFound();
   const failed = [query.status, query.checkout_status].flat().some((value) => /^(?:failed|canceled|cancelled|error)$/i.test(value || ""));
-  return <StoryView initial={publicStory(project, await getOrder(id))} returned={!failed} />;
+  return <StoryView initial={publicStory(project, ...(await Promise.all([getOrder(id), getOffer(id)])))} returned={!failed} />;
 }

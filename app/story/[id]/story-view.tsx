@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { trackPayment, trackPurchase } from "@/app/pixel";
 import { nameList, Spinner } from "@/app/spinner";
+import { percentOff } from "@/lib/price";
 import { CONTACT } from "@/lib/site";
 import type { publicStory } from "@/lib/stories";
 
@@ -137,6 +138,7 @@ function EmailField({ label, value, onChange }: { label: string; value: string; 
 
 function Preview({ story }: { story: Story }) {
   const [email, setEmail] = useState("");
+  const [noOffers, setNoOffers] = useState(false);
   const confirm = useRef<HTMLDialogElement>(null);
   const later = story.characters.filter((character) => !character.image).map((character) => character.name);
   const [busy, setBusy] = useState(false);
@@ -150,7 +152,7 @@ function Preview({ story }: { story: Story }) {
     const response = await fetch(`/api/stories/${story.id}/checkout`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, noOffers }),
     }).catch(() => null);
     const body = await response?.json().catch(() => null);
     if (body?.url) {
@@ -167,6 +169,11 @@ function Preview({ story }: { story: Story }) {
       <p className="mt-4 text-lg">{later.length ? "Here are the first characters of your 90-second film." : "These are the main characters of your 90-second film. Everyone else in your story will be in it too."}</p>
       <Cast story={story} />
       {later.length > 0 && <p className="mb-8 text-lg">We&apos;ll draw {nameList(later)} once you order. They&apos;ll be in your film too.</p>}
+      {story.price < story.regularPrice && (
+        <p className="mb-8 rounded-xl bg-white p-4 text-lg">
+          <strong>{percentOff(story.price, story.regularPrice)}% off your film: US${story.price}</strong> instead of <s>US${story.regularPrice}</s>
+        </p>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -174,6 +181,12 @@ function Preview({ story }: { story: Story }) {
         }}
       >
         <EmailField label="Where should we send your film?" value={email} onChange={setEmail} />
+        {story.price === story.regularPrice && (
+          <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3">
+            <input type="checkbox" checked={noOffers} onChange={(event) => setNoOffers(event.target.checked)} className="size-5 shrink-0 accent-pine" />
+            Don&apos;t email me an offer if I don&apos;t finish my order
+          </label>
+        )}
         <button type="submit" disabled={busy} className={`${button} mt-4 w-full`}>
           {busy ? "Opening checkout…" : "Bring my story to life!"}
         </button>

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Terms and conditions | 90 Second Sto
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms and conditions" updated="23 December 2026">
+    <LegalPage title="Terms and conditions" updated="24 December 2026">
       <p className="mt-4 text-lg">These are the rules for using 90 Second Stories and buying a film. By paying for a film, you accept them.</p>
 
       <Part title="What you get">
@@ -17,7 +17,7 @@ export default function TermsPage() {
       </Part>
 
       <Part title="Price and payment">
-        <p>A film costs US${FILM_USD}, with up to {INCLUDED_PEOPLE} characters. Each extra character costs US${EXTRA_PERSON_USD}, up to {MAX_PEOPLE} in total. You see the final price before you pay.</p>
+        <p>A film costs US${FILM_USD}, with up to {INCLUDED_PEOPLE} characters. Each extra character costs US${EXTRA_PERSON_USD}, up to {MAX_PEOPLE} in total. We may email you a lower price for a story you didn&apos;t finish ordering. You see the final price before you pay.</p>
         <p>It is one payment, not a subscription. Whop takes the payment. If your card uses another currency, your bank decides the exchange rate and may charge a fee.</p>
       </Part>
 

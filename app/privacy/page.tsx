@@ -62,6 +62,7 @@ export default function PrivacyPage() {
         <Part title="Why we use it">
           <ul className="list-disc space-y-2 pl-6">
             <li><strong>To make and deliver your film</strong>, including the free characters. We need this to do what you asked for (contract).</li>
+            <li><strong>To send you one offer</strong> if you leave your email and don&apos;t finish paying. This is our legitimate interest in selling our films. You can say no when you give your email, or with the link in that email.</li>
             <li><strong>To help you, fix problems and prevent misuse.</strong> This is our legitimate interest in running the service. It is also why we use details about the other people in your story.</li>
             <li><strong>To keep records of payments</strong> where the law requires it (legal obligation).</li>
             <li><strong>To see how many people visit and where they stop.</strong> This is our legitimate interest in improving the site.</li>

@@ -69,8 +69,9 @@ export function storyPayment(event: { type?: string; data?: WhopPayment }) {
   return plan && storyId && paymentId ? { storyId, paymentId, plan } : null;
 }
 
-// Only the plan opened for this story counts: the same business sells other, cheaper things, and a story with extra people costs more than the standard plan.
+// Only a plan opened for this story counts: the same business sells other, cheaper things, and a story with extra people costs more than the standard plan.
+// A plan we opened for it may cost less than usual, when we emailed an offer.
 export function planPaysFor(plan: string, story: { mainPeople?: string[]; checkoutPlanIds?: string[] }, planId = config().planId) {
-  if (filmPrice(story.mainPeople?.length) !== FILM_USD) return Boolean(story.checkoutPlanIds?.includes(plan));
-  return Boolean(planId) && plan === planId;
+  if (plan && story.checkoutPlanIds?.includes(plan)) return true;
+  return filmPrice(story.mainPeople?.length) === FILM_USD && Boolean(planId) && plan === planId;
 }
