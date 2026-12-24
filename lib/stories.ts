@@ -16,7 +16,7 @@ import { ensureStoryBrief } from "./story-brief";
 import { sharePath } from "./share";
 import { CANONICAL_ORIGIN } from "./site";
 import { castNames, twoAgeNames, twoAgesNotes } from "./two-ages";
-import type { Character, Project } from "./types";
+import type { AspectRatio, Character, Project } from "./types";
 import { projectDeliveredSrc } from "./video-jobs";
 import { claimProject, planningProjectIds, saveClaimedProject, workerEnabled } from "./worker-db";
 
@@ -44,7 +44,7 @@ const PHOTO_EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": "
 export class StoryInputError extends Error {}
 
 // Saves the story, its main people and their photos. Only the preview pictures are made now. The script waits for the payment.
-export async function createStory(input: { text: string; style: StoryStyle; photos: StoryPhoto[]; people?: StoryPerson[]; photoPermission?: boolean }) {
+export async function createStory(input: { text: string; style: StoryStyle; aspectRatio: AspectRatio; photos: StoryPhoto[]; people?: StoryPerson[]; photoPermission?: boolean }) {
   const text = input.text.trim();
   if (text.length < 40) throw new StoryInputError("Tell us a little more about what happened.");
   if (text.length > 12_000) throw new StoryInputError("That story is too long.");
@@ -59,7 +59,7 @@ export async function createStory(input: { text: string; style: StoryStyle; phot
     if ((imagePixelCount(photo.buffer) || 0) < MIN_IMAGE_PIXELS) throw new StoryInputError(IMAGE_TOO_SMALL);
   }
 
-  const project = await createProject(input.style, "9:16", OWNER);
+  const project = await createProject(input.style, input.aspectRatio, OWNER);
   project.scriptSource = text;
   project.scriptText = text;
   project.scriptName = "story.txt";
@@ -357,6 +357,7 @@ export function publicStory(project: Project, order: Order | null) {
   return {
     id: project.id,
     title: project.title,
+    aspectRatio: project.aspectRatio,
     status,
     price: filmPrice(project.mainPeople?.length),
     characters: leadCharacters(project).map((character) => ({

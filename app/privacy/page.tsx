@@ -15,12 +15,14 @@ const SERVICES = [
   { name: "Vercel, Supabase and Cloudflare", does: "Run the website and store your story, photos and film." },
   { name: "Whop", does: "Takes your payment. We never see your card number." },
   { name: "Resend", does: "Sends our emails to you." },
+  { name: "DataFast", does: "Counts visits to our home page and form, without cookies. It never gets your story, photos, email or the link to your story." },
   { name: "Meta", does: "Measures our ads, only if you say yes to cookies. It never gets your story, photos or email from us." },
 ];
 
 const COOKIES = [
   { name: "_fbp and _fbc", does: "Meta cookies that connect a visit to the ad it came from. Set only if you say yes.", lasts: "Up to 90 days" },
   { name: "ad-cookies", does: "Remembers your answer about cookies. Stays in your browser.", lasts: "Until you clear it" },
+  { name: "datafast_…", does: "Counts your visit once while this tab is open. Not a cookie, and not used for ads.", lasts: "Until you close the tab" },
   { name: "purchase-…", does: "Stops one purchase being counted twice. Saved only if you say yes.", lasts: "Until you clear it" },
 ];
 
@@ -41,7 +43,7 @@ function Rows({ items }: { items: { name: string; does: string; lasts?: string }
 export default function PrivacyPage() {
   return (
     <>
-      <LegalPage title="Privacy and cookies" updated="23 December 2026">
+      <LegalPage title="Privacy and cookies" updated="24 December 2026">
         <p className="mt-4 text-lg">You trust us with family stories and photos. This page says what we collect, who receives it, and how to have it deleted. {OWNER_NAME} is responsible for this information.</p>
 
         <Part title="What we collect">
@@ -51,6 +53,7 @@ export default function PrivacyPage() {
             <li><strong>What we make:</strong> the characters, the script and the film.</li>
             <li><strong>Your email and order:</strong> where to send the film, and the payment reference from Whop.</li>
             <li><strong>Technical data:</strong> your IP address and browser details, which our hosting services receive when you open the site.</li>
+            <li><strong>Visit data:</strong> which page or ad link you opened, the site you came from, your browser, language, screen size and approximate location, and whether you answered the first question and saw your characters. DataFast works this out using your IP address, without cookies.</li>
             <li><strong>Ad data:</strong> only if you say yes to cookies. See the cookies section below.</li>
           </ul>
           <p>Your answers stay in your browser until you press &ldquo;Show me my characters&rdquo;. Then they are sent to us.</p>
@@ -61,6 +64,7 @@ export default function PrivacyPage() {
             <li><strong>To make and deliver your film</strong>, including the free characters. We need this to do what you asked for (contract).</li>
             <li><strong>To help you, fix problems and prevent misuse.</strong> This is our legitimate interest in running the service. It is also why we use details about the other people in your story.</li>
             <li><strong>To keep records of payments</strong> where the law requires it (legal obligation).</li>
+            <li><strong>To see how many people visit and where they stop.</strong> This is our legitimate interest in improving the site.</li>
             <li><strong>To measure our ads.</strong> Only with your consent.</li>
           </ul>
           <p>We don&apos;t sell your information, and we don&apos;t post your story, photos or film.</p>
@@ -93,7 +97,7 @@ export default function PrivacyPage() {
 
         <Part id="cookies" title="Cookies">
           <p>If you say yes, we use the Meta pixel to see which ads work. It tells Meta that you visited, which ad link you used, and whether you answered the first question, saw your characters, started a payment or bought a film, and its price. Meta also receives your IP address and browser details, and may use this to choose the ads you see. Read <a href="https://www.facebook.com/privacy/policy/" className={link}>Meta&apos;s privacy policy</a>.</p>
-          <p>If you say no, the pixel doesn&apos;t load and everything else works the same.</p>
+          <p>If you say no, the pixel doesn&apos;t load and everything else works the same. We still count visits with DataFast, which doesn&apos;t use cookies.</p>
           <Rows items={COOKIES} />
           <p>Whop uses its own cookies on its payment page.</p>
           <CookieSettings />

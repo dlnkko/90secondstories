@@ -1,13 +1,14 @@
-import { findAd } from "@/lib/ads";
+import { DataFast } from "./datafast";
 import { Funnel } from "./funnel";
 import { Pixel } from "./pixel";
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ s?: string | string[] }> }) {
-  const ad = findAd((await searchParams).s);
+// Someone who comes from an ad gets app/ad/[key] instead. See next.config.ts.
+export default function Home() {
   return (
     <>
-      <Funnel key={ad} adKey={ad} />
+      <Funnel key="home" />
       <Pixel />
+      <DataFast />
     </>
   );
 }

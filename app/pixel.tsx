@@ -8,7 +8,7 @@ const CHANGED = "ad-cookies-changed";
 type Choice = "yes" | "no" | "";
 
 declare global {
-  interface Window { fbq?: (...args: unknown[]) => void }
+  interface Window { fbq?: (...args: unknown[]) => void; datafast?: (goal: string, data?: Record<string, string>) => void }
 }
 
 function readChoice(): Choice {
@@ -40,8 +40,13 @@ function subscribe(update: () => void) {
   return () => window.removeEventListener(CHANGED, update);
 }
 
+// DataFast's names for the same events.
+const GOALS: Record<string, string> = { FirstAnswer: "first_answer", Lead: "characters_seen" };
+
 // An event on the funnel. The names Meta knows are "Lead" and the like. Ours need custom.
+// DataFast has no cookies, so it counts everyone. Meta only gets the people who said yes.
 export function track(name: string, data: Record<string, string>, custom = false) {
+  if (GOALS[name]) window.datafast?.(GOALS[name], data);
   if (readChoice() === "yes") window.fbq?.(custom ? "trackCustom" : "track", name, data);
 }
 

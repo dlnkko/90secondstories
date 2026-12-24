@@ -1,5 +1,5 @@
 import { getSecrets } from "./config";
-import { clampTotalDuration, createId, slugify, normalizeAspectRatio } from "./ids";
+import { clampTotalDuration, createId, slugify } from "./ids";
 import { generateBatchVideo, planSeedanceBatches, startProduce, summarizeLibrary, ensureProductUnderstanding } from "./pipeline";
 import { driveProduce } from "./produce";
 import { applyScriptLooks, castBrief, lookIsThin } from "./cast-roster";
@@ -118,13 +118,12 @@ const tools = [
     type: "function",
     strict: false,
     name: "set_style",
-    description: "Fija el estilo visual o el aspect ratio del corto.",
+    description: "Fija el estilo visual del corto.",
     parameters: {
       type: "object",
       additionalProperties: false,
       properties: {
         style: { type: "string", enum: ["pixar", "claymation", "realistic"] },
-        aspect_ratio: { type: "string", enum: ["16:9", "9:16"] },
         target_seconds: { type: "integer", description: "Duración total del corto en segundos, si el usuario la dijo." },
       },
     },
@@ -1212,7 +1211,7 @@ async function executeTool(
   switch (name) {
     case "set_style": {
       if (isVisualStyle(args.style)) project.style = args.style;
-      if (args.aspect_ratio) project.aspectRatio = normalizeAspectRatio(args.aspect_ratio);
+      // The customer chose vertical or horizontal in the form, so nothing here changes it.
       if (args.target_seconds && !project.song) {
         project.targetDurationSeconds = clampTotalDuration(args.target_seconds);
         project.durationPending = false;

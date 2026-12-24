@@ -58,7 +58,7 @@ export function StoryView({ initial, returned = false }: { initial: Story; retur
   }, [initial.id, story.status]);
 
   return (
-    <main className="mx-auto min-h-dvh max-w-xl px-6 py-12">
+    <main className={`mx-auto min-h-dvh px-6 py-12 ${story.status === "ready" && story.aspectRatio === "16:9" ? "max-w-3xl" : "max-w-xl"}`}>
       {confirming && <Confirming story={story} late={late} />}
       {!confirming && story.status === "planning" && <p role="status" className="flex min-h-[60dvh] items-center justify-center gap-3 text-lg font-semibold"><Spinner />Drawing your characters…</p>}
       {!confirming && story.status === "preview_failed" && <Message title="We couldn't prepare this story." text="You haven't been charged. Please try again." />}
@@ -240,7 +240,7 @@ function Film({ story }: { story: Story }) {
   return (
     <>
       <h1 className="font-display text-4xl leading-tight">{story.title}</h1>
-      <video src={`${story.film}#t=0.1`} controls playsInline preload="metadata" className="mt-6 aspect-[9/16] w-full rounded-lg bg-ink" />
+      <video src={`${story.film}#t=0.1`} controls playsInline preload="metadata" className={`mt-6 w-full rounded-lg bg-ink ${story.aspectRatio === "16:9" ? "aspect-video" : "aspect-[9/16]"}`} />
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         <a href={`${story.film}?save=1`} download className={`${button} text-center`}>Download</a>
         <button type="button" onClick={share} className="rounded-lg border-2 border-ink px-6 py-4 text-lg font-semibold hover:bg-white">Share link</button>

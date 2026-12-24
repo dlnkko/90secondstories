@@ -20,6 +20,7 @@ export async function POST(request: Request) {
     const project = await createStory({
       text: String(form.get("story") || ""),
       style: form.get("style") === "claymation" ? "claymation" : "pixar",
+      aspectRatio: form.get("format") === "16:9" ? "16:9" : "9:16",
       people: readPeople(form.get("people")),
       photoPermission: form.get("photoPermission") === "yes",
       photos: await Promise.all(

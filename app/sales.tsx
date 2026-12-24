@@ -46,16 +46,24 @@ const AGES = [
   { image: "/samples/gaby-today.webp", alt: "The same woman drawn at her age today", label: "Gaby today" },
 ];
 
-const button = "min-h-14 rounded-xl bg-marigold px-8 text-lg font-bold text-ink hover:bg-marigold-dark";
+const button = "min-h-14 rounded-xl px-8 text-lg font-bold";
+const marigold = "bg-marigold text-ink hover:bg-marigold-dark";
+const pine = "bg-pine text-white hover:bg-ink";
 const h2 = "font-display text-[2.25rem] leading-[1.05] text-balance sm:text-[2.75rem] lg:text-6xl";
 const wide = "mx-auto max-w-[80rem] px-5 md:px-12";
 const band = "py-14 md:py-20 lg:py-24";
+
+// The widths each drawing is saved in, so a phone downloads a small one. The widest is the plain file name.
+function widths(image: string) {
+  const all = image.includes("3d-girl") ? [448, 640, 900] : [448, 640];
+  return all.map((width, index) => `${index === all.length - 1 ? image : image.replace(".webp", `-${width}.webp`)} ${width}w`).join(", ");
+}
 
 function Picture({ image, alt, label, className = "" }: { image: string; alt: string; label: string; className?: string }) {
   return (
     <figure className={className}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={image} alt={alt} loading="lazy" className="aspect-square w-full rounded-2xl object-cover" />
+      <img src={image} srcSet={widths(image)} sizes="(min-width: 1024px) 14rem, 30vw" alt={alt} loading="lazy" decoding="async" className="aspect-square w-full rounded-2xl object-cover" />
       <figcaption className="mt-2 leading-snug font-semibold md:text-lg">{label}</figcaption>
     </figure>
   );
@@ -75,7 +83,7 @@ export function HeroCast() {
       {HERO.map((item) => (
         <div key={item.image} className="relative aspect-[3/4] sm:aspect-square lg:aspect-auto">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={item.image} alt={item.alt} className="absolute inset-0 size-full object-cover object-top" />
+          <img src={item.image} srcSet={widths(item.image)} sizes="(min-width: 1024px) max(23vw, 50vh), 34vw" alt={item.alt} className="absolute inset-0 size-full object-cover object-top" />
         </div>
       ))}
     </div>
@@ -83,8 +91,8 @@ export function HeroCast() {
 }
 
 export function Sales({ onStart }: { onStart: () => void }) {
-  const start = (className = "") => (
-    <button type="button" onClick={onStart} className={`${button} ${className}`}>Start my film</button>
+  const start = (className = "", label = "Start my film", color = marigold) => (
+    <button type="button" onClick={onStart} className={`${button} ${color} ${className}`}>{label}</button>
   );
 
   return (
@@ -114,10 +122,11 @@ export function Sales({ onStart }: { onStart: () => void }) {
           </div>
         </div>
         <p className="mt-4 text-muted">Sample photos of invented people, drawn by our app.</p>
+        {start("mt-8 w-full sm:w-auto", "See my characters free")}
       </section>
 
       {/* One story, sentence by sentence, above the scene it became. */}
-      <section className="overflow-hidden bg-white py-14 md:py-20 lg:pt-24 lg:pb-32">
+      <section className="overflow-hidden bg-white py-14 md:py-20 lg:py-24">
         <div className={wide}>
           <h2 className={`${h2} max-w-3xl`}>You write the sentence. We film the scene.</h2>
         </div>
@@ -130,6 +139,7 @@ export function Sales({ onStart }: { onStart: () => void }) {
             </li>
           ))}
         </ol>
+        <div className={`${wide} mt-6 md:mt-10 lg:mt-20`}>{start("w-full sm:w-auto", "Write my story")}</div>
       </section>
 
       <section className="bg-marigold">
@@ -143,6 +153,7 @@ export function Sales({ onStart }: { onStart: () => void }) {
               </div>
             ))}
           </dl>
+          {start("mt-8 w-full sm:w-auto md:mt-12", "Start my film", pine)}
         </div>
       </section>
 
@@ -157,6 +168,7 @@ export function Sales({ onStart }: { onStart: () => void }) {
             </li>
           ))}
         </ol>
+        {start("mt-10 w-full sm:w-auto md:mt-12", "See my characters free")}
       </section>
 
       {/* The offer is a cinema ticket: one payment, one film. */}
@@ -200,6 +212,7 @@ export function Sales({ onStart }: { onStart: () => void }) {
               <p className="max-w-prose px-5 pb-6 text-lg md:px-7">{item.a}</p>
             </details>
           ))}
+          {start("mt-5 w-full sm:w-auto")}
         </div>
       </section>
 

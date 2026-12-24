@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getAd, type AdKey } from "@/lib/ads";
 import { EXTRA_PERSON_USD, INCLUDED_PEOPLE, MAX_PEOPLE, PREVIEW_PEOPLE } from "@/lib/price";
@@ -17,6 +16,7 @@ type Kind = "male" | "female" | "animal";
 type Person = { id: number; name: string; kind?: Kind; about: string; photo: string; file?: Blob; age?: Age; years?: string; endYears?: string; photoIs?: "then" | "now" };
 const KINDS = [["male", "Man or boy", "man or boy"], ["female", "Woman or girl", "woman or girl"], ["animal", "Pet or animal", "pet or animal"]] as const;
 type Style = "pixar" | "claymation";
+type Format = "9:16" | "16:9";
 
 const MIN_STORY = 40;
 const STARTERS = [
@@ -30,8 +30,13 @@ const STYLES: { id: Style; label: string; text: string; image: string }[] = [
   { id: "pixar", label: "3D animated", text: "Soft light and expressive faces", image: "/samples/3d-cat.webp" },
   { id: "claymation", label: "Claymation", text: "Handmade, with fingerprints in the clay", image: "/samples/clay-cat.webp" },
 ];
+// The icon is the screen the film will fill: x, y, width and height inside a 64 by 64 box.
+const FORMATS: { id: Format; label: string; text: string; icon: [number, number, number, number] }[] = [
+  { id: "9:16", label: "Vertical", text: "Fills a phone. Best for WhatsApp, Stories and TikTok.", icon: [19, 8, 26, 48] },
+  { id: "16:9", label: "Horizontal", text: "Fills a TV or laptop. Best for watching together.", icon: [6, 13, 52, 31] },
+];
 // Someone who comes from an ad answers its question first. See lib/ads.ts.
-const STEPS = ["story", "people", "moment", "place", "details", "heart", "feeling", "style", "review"] as const;
+const STEPS = ["story", "people", "moment", "place", "details", "heart", "feeling", "style", "format", "review"] as const;
 const PHOTO_SIDE = 1600;
 // The server takes about 4 MB in one upload, so many photos travel smaller.
 const MAX_PHOTOS_BYTES = 3_600_000;
@@ -66,12 +71,12 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
   const [feeling, setFeeling] = useState("");
   const [ownFeeling, setOwnFeeling] = useState("");
   const [style, setStyle] = useState<Style | "">("");
+  const [format, setFormat] = useState<Format | "">("");
   const heading = useRef<HTMLHeadingElement>(null);
   const storyBox = useRef<HTMLTextAreaElement>(null);
   const heroForm = useRef<HTMLFormElement>(null);
   const [pastForm, setPastForm] = useState(false);
   const [sending, setSending] = useState(false);
-  const router = useRouter();
   const name = steps[step];
   const hasPhotos = people.some((person) => person.photo);
   const finalFeeling = feeling === OTHER_FEELING ? ownFeeling.trim() : feeling;
@@ -95,6 +100,13 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
+  }, []);
+
+  // Coming back from the story can show this page exactly as it was left, still sending.
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => { if (event.persisted) setSending(false); };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
   }, []);
 
   // Once the story box has scrolled away, a bar keeps the way back to it in reach.
@@ -132,6 +144,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
     if (name === "feeling" && !feeling) return "Pick the one that fits best.";
     if (name === "feeling" && !finalFeeling) return "Tell us how it should feel.";
     if (name === "style" && !style) return "Pick a look for your film.";
+    if (name === "format" && !format) return "Pick vertical or horizontal.";
     return "";
   }
 
@@ -169,6 +182,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
     const form = new FormData();
     form.append("story", storyText());
     form.append("style", style);
+    form.append("format", format);
     let photos = 0;
     const files = new Map(cast.flatMap((person) => (person.file ? [[person.id, person.file] as const] : [])));
     if ([...files.values()].reduce((sum, file) => sum + file.size, 0) > MAX_PHOTOS_BYTES) {
@@ -194,8 +208,14 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
     const response = await fetch("/api/stories", { method: "POST", body: form }).catch(() => null);
     const body = await response?.json().catch(() => null);
     if (response?.ok && body?.id) {
-      if (await charactersDrawn(body.id)) track("Lead", { ad: adKey || "home" });
-      router.push(`/story/${body.id}`);
+      if (await charactersDrawn(body.id)) {
+        track("Lead", { ad: adKey || "home" });
+        // Time for the event to leave before the page does.
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+      // A full load, not the router: DataFast follows the router and would receive the story's private address.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign(`/story/${body.id}`);
       return;
     }
     setError(body?.error || "We couldn't send your story. Check your connection and try again.");
@@ -452,6 +472,27 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
           </fieldset>
         )}
 
+        {name === "format" && (
+          <fieldset>
+            <legend className="contents">{title("Vertical or horizontal?")}</legend>
+            <p className="mt-3 text-lg">Think about where you&apos;ll watch it. We film the whole story in the shape you pick.</p>
+            <div className="mt-6 grid grid-cols-2 gap-3 md:gap-5">
+              {FORMATS.map((item) => (
+                <label key={item.id} className={`${choice} flex flex-col p-3 md:p-4`}>
+                  <FormatIcon format={item} />
+                  <span className="mt-3 flex flex-col items-start gap-2 sm:flex-row sm:gap-3">
+                    <input type="radio" name="format" value={item.id} checked={format === item.id} onChange={() => setFormat(item.id)} className="mt-1 size-5 shrink-0 accent-pine outline-none" />
+                    <span>
+                      <span className="block text-lg leading-snug font-semibold">{item.label}</span>
+                      <span className="block leading-snug">{item.text}</span>
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
         {name === "review" && (
           <>
             {title("Here's what we'll film.")}
@@ -477,6 +518,7 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
               <Answer label="For" onEdit={() => edit("heart")}>{[forWhom.trim(), message.trim()].filter(Boolean).join("\n") || "Everyone who loves this story"}</Answer>
               <Answer label="Feeling" onEdit={() => edit("feeling")}>{finalFeeling}</Answer>
               <Answer label="Look" onEdit={() => edit("style")}>{STYLES.find((item) => item.id === style)?.label}</Answer>
+              <Answer label="Shape" onEdit={() => edit("format")}>{FORMATS.find((item) => item.id === format)?.label}</Answer>
             </dl>
           </>
         )}
@@ -514,6 +556,23 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
         )}
       </form>
     </main>
+  );
+}
+
+// A phone standing up or a TV on its stand, with a play sign on the screen.
+function FormatIcon({ format }: { format: (typeof FORMATS)[number] }) {
+  const [x, y, width, height] = format.icon;
+  const [cx, cy] = [x + width / 2, y + height / 2];
+  return (
+    <span className="grid aspect-square place-items-center rounded-lg bg-paper">
+      <svg viewBox="0 0 64 64" aria-hidden="true" className="w-3/5">
+        <rect x={x} y={y} width={width} height={height} rx="4" className="fill-pine" />
+        <path d={`M${cx - 4} ${cy - 6}l10 6-10 6z`} className="fill-marigold" />
+        {format.id === "9:16"
+          ? <path d="M29 12h6" className="stroke-white stroke-2 [stroke-linecap:round]" />
+          : <path d="M32 44v7M21 51h22" className="fill-none stroke-pine stroke-[3] [stroke-linecap:round]" />}
+      </svg>
+    </span>
   );
 }
 
