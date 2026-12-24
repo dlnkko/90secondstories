@@ -11,7 +11,8 @@ const nextConfig: NextConfig = {
   // An ad's link, /?s=<key>, gets its own ready-made page. Reading ?s= in the page itself would build it again on every visit.
   async rewrites() {
     return {
-      beforeFiles: [{ source: "/", has: [{ type: "query", key: "s", value: `(?<ad>${Object.keys(ADS).join("|")})` }], destination: "/ad/:ad" }],
+      // One rule per ad: Vercel ignores capitals when it compares, so ?s=Grandad must lead to the exact name too.
+      beforeFiles: Object.keys(ADS).map((ad) => ({ source: "/", has: [{ type: "query" as const, key: "s", value: ad }], destination: `/ad/${ad}` })),
       afterFiles: [],
       fallback: [],
     };
