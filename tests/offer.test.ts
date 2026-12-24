@@ -47,11 +47,11 @@ test("a standard film goes from $39 to $29, announced as 25% off", () => {
   assert.equal(offerPrice(filmPrice(7)), 34);
 });
 
-test("someone who left the payment page gets one offer for their own story, 15 minutes later", async () => {
-  await saveCheckout(STORY, { email: VISITOR, opened_at: ago(0.2) });
+test("someone who left the payment page gets one offer for their own story, 30 minutes later", async () => {
+  await saveCheckout(STORY, { email: VISITOR, opened_at: ago(0.4) });
   await sendAll();
   assert.equal(sent.length, 0);
-  await saveCheckout(STORY, { email: VISITOR, opened_at: ago(0.3) });
+  await saveCheckout(STORY, { email: VISITOR, opened_at: ago(0.6) });
   await sendAll();
   await sendAll();
   assert.equal(sent.length, 1);

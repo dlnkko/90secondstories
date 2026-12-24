@@ -20,7 +20,7 @@ export type Checkout = {
   stopped_at: string | null;
 };
 
-const WAIT_MS = 15 * 60 * 1000;
+const WAIT_MS = 30 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_TRIES = 5;
 
