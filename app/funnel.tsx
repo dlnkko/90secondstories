@@ -10,10 +10,10 @@ import { nameList, Spinner } from "./spinner";
 
 // The answers stay in this browser until the last step, which sends them to write the story and draw the characters.
 
-// age says how old to draw them, compared with their photo. "both" shows them young and then older, with or without a photo.
-type Age = "younger" | "older" | "both";
+// age says how old to draw them, compared with their photo.
+type Age = "younger" | "older";
 type Kind = "male" | "female" | "animal";
-type Person = { id: number; name: string; kind?: Kind; about: string; photo: string; file?: Blob; age?: Age; years?: string; endYears?: string; photoIs?: "then" | "now" };
+type Person = { id: number; name: string; kind?: Kind; about: string; photo: string; file?: Blob; age?: Age; years?: string };
 const KINDS = [["male", "Man or boy", "man or boy"], ["female", "Woman or girl", "woman or girl"], ["animal", "Pet or animal", "pet or animal"]] as const;
 type Style = "pixar" | "claymation";
 type Format = "9:16" | "16:9";
@@ -189,18 +189,17 @@ export function Funnel({ adKey }: { adKey?: AdKey }) {
       await Promise.all([...files].map(async ([id, file]) => files.set(id, await shrinkPhoto(file, SMALL_PHOTO_SIDE).catch(() => file))));
     }
     const list = cast.map((person) => {
-      const entry: { name: string; about: string; kind?: Kind; photo?: number; age?: string; years?: number; twoAges?: { then: number; now: number; photoIs: string } } = { name: person.name.trim(), about: aboutOf(person), kind: person.kind };
+      const entry: { name: string; about: string; kind?: Kind; photo?: number; age?: string; years?: number } = { name: person.name.trim(), about: aboutOf(person), kind: person.kind };
       const file = files.get(person.id);
       if (file) {
         form.append("photo", file, `${person.id}.jpg`);
         form.append("photoName", entry.name);
         entry.photo = photos++;
-        if (person.age && person.age !== "both") {
+        if (person.age) {
           entry.age = person.age;
           if (Number(person.years)) entry.years = Number(person.years);
         }
       }
-      if (person.age === "both") entry.twoAges = { then: Number(person.years), now: Number(person.endYears), photoIs: person.photoIs || "now" };
       return entry;
     });
     if (photos && allowed) form.append("photoPermission", "yes");
@@ -606,7 +605,6 @@ function kindOf(person: Person) {
 
 function agesOf(person: Person) {
   const years = Number(person.years) ? person.years : "";
-  if (person.age === "both") return `, ${years ? `age ${years}` : "young"} and then ${Number(person.endYears) ? `age ${person.endYears}` : "today"}`;
   return person.photo && person.age ? `, ${person.age} than in the photo${years && `, about ${years}`}` : "";
 }
 
@@ -679,13 +677,13 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
           {person.photo ? (
             <>
               <p className="mt-3">
-                {person.kind === "animal" && !person.age ? "Just like this photo. We'll draw only your pet, even if someone is holding it." : person.age === "both" ? "Same face at two ages: young, and then years later." : person.age ? `Same face, ${person.age}${person.kind === "animal" ? "" : ", in clothes that fit your story"}.` : "Just like this photo: same face, same age, same clothes. Only they will be drawn."}
+                {person.kind === "animal" && !person.age ? "Just like this photo. We'll draw only your pet, even if someone is holding it." : person.age ? `Same face, ${person.age}${person.kind === "animal" ? "" : ", in clothes that fit your story"}.` : "Just like this photo: same face, same age, same clothes. Only they will be drawn."}
               </p>
               <button
                 type="button"
                 onClick={() => {
                   URL.revokeObjectURL(person.photo);
-                  onChange({ photo: "", file: undefined, ...(person.age === "both" ? {} : { age: undefined, years: "" }) });
+                  onChange({ photo: "", file: undefined, age: undefined, years: "" });
                 }}
                 className="min-h-11 text-left font-semibold underline underline-offset-4"
               >
@@ -714,41 +712,16 @@ function PersonCard({ person, number, onChange, onRemove, onError }: {
       {person.photo && (
         <fieldset className="mt-4">
           <legend className="font-semibold">How old are they in your story?</legend>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {([[undefined, "Same as photo"], ["younger", "Younger"], ["older", "Older"], ["both", "Young, then today"]] as const).map(([age, label]) => (
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {([[undefined, "Same as photo"], ["younger", "Younger"], ["older", "Older"]] as const).map(([age, label]) => (
               <label key={label} className={option}>
                 <input type="radio" name={`age-${person.id}`} checked={person.age === age} onChange={() => onChange({ age })} className="sr-only" />
                 {label}
               </label>
             ))}
           </div>
-          {person.age && person.age !== "both" && <AgeField id={`years-${person.id}`} label="About what age?" value={person.years} placeholder="24" onChange={(years) => onChange({ years })} />}
+          {person.age && <AgeField id={`years-${person.id}`} label="About what age?" value={person.years} placeholder="24" onChange={(years) => onChange({ years })} />}
         </fieldset>
-      )}
-      {!person.photo && (
-        <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
-          <input type="checkbox" checked={person.age === "both"} onChange={(event) => onChange({ age: event.target.checked ? "both" : undefined })} className="size-5 shrink-0 accent-pine" />
-          Show them young, and then years later
-        </label>
-      )}
-      {person.age === "both" && (
-        <>
-          <AgeField id={`years-${person.id}`} label="Age when they're young" value={person.years} placeholder="20" onChange={(years) => onChange({ years })} />
-          <AgeField id={`end-years-${person.id}`} label="Age years later" value={person.endYears} placeholder="70" onChange={(endYears) => onChange({ endYears })} />
-          {person.photo && (
-            <fieldset className="mt-3">
-              <legend className="font-semibold">In this photo they are</legend>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {([["then", "Young"], ["now", "Older"]] as const).map(([photoIs, label]) => (
-                  <label key={label} className={option}>
-                    <input type="radio" name={`photo-is-${person.id}`} checked={(person.photoIs || "now") === photoIs} onChange={() => onChange({ photoIs })} className="sr-only" />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-        </>
       )}
       {onRemove && (
         <button type="button" onClick={onRemove} className="mt-2 -mb-2 min-h-11 font-semibold underline underline-offset-4">
